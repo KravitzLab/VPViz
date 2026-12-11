@@ -234,9 +234,34 @@ function expressionPlot(c,d,ids,genes,vectors,lo,hi){
  }
  c.parentElement.append(legend);
 }
+// Visual matching only: exact annotation names first, then an unambiguous
+// mouse annotation extended by extra marker tokens. Never merge by one marker.
+function compareClusterColors(d){
+ const norm=s=>s.trim().toLowerCase().replace(/[\\s_-]+/g,'_');
+ const labels=[...new Map(d.cells.map(c=>[c.cluster,{group:c.cluster,species:c.sourceSpecies,label:c.originalCluster}])).values()];
+ const mouse=labels.filter(x=>x.species==='mouse').sort((a,b)=>a.label<b.label?-1:a.label>b.label?1:0);
+ const anchors=new Map(mouse.map(x=>[norm(x.label),x.label]));
+ const palette=new Map(mouse.map((x,i)=>[x.label,'hsl('+((i*137.508)%360)+' 65% 48%)']));
+ const mappings=new Map();
+ for(const x of labels){
+  const k=norm(x.label);
+  let family=anchors.get(k),method=family?'exact':'unmatched';
+  if(!family&&x.species!=='mouse'){
+   const candidates=mouse.filter(m=>{const a=norm(m.label);return a.split('_').length>=2&&k.startsWith(a+'_')});
+   if(candidates.length===1){family=candidates[0].label;method='marker-label extension'}
+  }
+  if(!family)family=x.label;
+  mappings.set(x.group,{family,method,label:x.label,mouse:method!=='unmatched'});
+ }
+ const extras=[...new Set([...mappings.values()].filter(x=>!x.mouse).map(x=>norm(x.family)))].sort();
+ const extraPalette=new Map(extras.map((key,i)=>[key,'hsl('+(((mouse.length+i)*137.508)%360)+' 65% 48%)']));
+ const colors=new Map([...mappings].map(([group,m])=>[group,m.mouse?palette.get(m.family):extraPalette.get(norm(m.family))]));
+ return {colors,mappings};
+}
 function combinedUMAP(d,ids,g,v,colors,overlayGenes,overlayVectors){
+ const matched=compareClusterColors(d);colors=matched.colors;
  out.className='plots compare-plots';
- const p=document.createElement('p');p.className='combined-note';p.textContent='Shared symbols · separate UMAPs';p.title='Orthology not verified; no joint embedding or batch correction.';p.tabIndex=0;p.setAttribute('aria-description',p.title);out.append(p);
+ const p=document.createElement('p');p.className='combined-note';p.textContent='Shared cluster colors · primate legends show differences';p.title='Colors match original annotation names or unambiguous mouse labels extended by extra markers. Similar names do not establish cell-type homology. Primate legends show clusters without a displayed mouse match. Shared gene symbols: orthology not verified; no joint embedding or batch correction.';p.tabIndex=0;p.setAttribute('aria-description',p.title);out.append(p);
  let hi=0;for(const i of ids)hi=Math.max(hi,v[i]);
  const populations=sourceSpecies.map(species=>({species,name:species[0].toUpperCase()+species.slice(1),ids:ids.filter(i=>d.cells[i].sourceSpecies===species),embedding:d.parts.find(p=>p.species===species)?.d.embedding||'Independent recomputed UMAP'}));
  function tile(pop,row,title,detail){
@@ -249,7 +274,18 @@ function combinedUMAP(d,ids,g,v,colors,overlayGenes,overlayVectors){
   const c=tile(pop,'clusters',pop.name+' · Clusters',pop.embedding);if(!c)continue;
   scatter(c,pop.ids,i=>d.cells[i].x,i=>d.cells[i].y,i=>colors.get(d.cells[i].cluster));
   const key=document.createElement('div');key.className='compare-cluster-key';key.setAttribute('aria-label',pop.name+' cluster legend');
-  for(const group of [...new Set(pop.ids.map(i=>d.cells[i].cluster))].sort()){const item=document.createElement('span'),swatch=document.createElement('i');swatch.className='swatch';swatch.style.background=colors.get(group);item.append(swatch,document.createTextNode(group.slice(pop.species.length+3)));key.append(item)}
+  const displayedMouse=new Set(populations[0].ids.map(i=>matched.mappings.get(d.cells[i].cluster).family));
+  const omitted=[];
+  for(const group of [...new Set(pop.ids.map(i=>d.cells[i].cluster))].sort()){
+   const m=matched.mappings.get(group);
+   if(pop.species!=='mouse'&&m.mouse&&displayedMouse.has(m.family)){omitted.push(m.label+' → '+m.family);continue}
+   const item=document.createElement('span'),swatch=document.createElement('i');swatch.className='swatch';swatch.style.background=colors.get(group);
+   item.dataset.cluster=m.label;item.dataset.family=m.family;item.dataset.match=m.method;
+   item.title=m.method==='marker-label extension'?m.label+' → '+m.family+' (label-based visual match only)':m.label;
+   item.append(swatch,document.createTextNode(m.label));key.append(item);
+  }
+  if(omitted.length){const note=document.createElement('span');note.className='shared-cluster-note';note.tabIndex=0;note.textContent=omitted.length+' shared ↗';note.title='Omitted from legend (matching mouse colors): '+omitted.join('; ')+'. Label-based matches, not established homologies.';note.setAttribute('aria-description',note.title);key.append(note)}
+  if(!key.children.length)key.textContent='No additional clusters';
   c.parentElement.append(key);
  }
  for(const pop of populations){

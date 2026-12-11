@@ -41,6 +41,17 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
    assert.equal(await page.locator('#output').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),3);
    assert(await page.locator('#output').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
    assert.equal(await page.locator('.compare-cluster-key').count(),3);
+   const mapping=await page.evaluate(()=>{const result=compareClusterColors(data);return [...result.mappings].map(([group,m])=>({...m,group,color:result.colors.get(group)}))});
+   const mouseColors=new Map(mapping.filter(m=>m.group.startsWith('mouse · ')).map(m=>[m.label,m.color]));
+   assert(mapping.some(m=>!m.group.startsWith('mouse · ')&&m.method==='exact'));
+   assert(mapping.some(m=>m.method==='marker-label extension'));
+   for(const m of mapping.filter(m=>m.mouse))assert.equal(m.color,mouseColors.get(m.family));
+   for(const sp of ['macaque','baboon']){
+    const shown=await page.locator('.compare-tile[data-row="clusters"][data-species="'+sp+'"] .compare-cluster-key [data-cluster]').evaluateAll(els=>els.map(e=>e.dataset.cluster));
+    const expected=mapping.filter(m=>m.group.startsWith(sp+' · ')&&!m.mouse).map(m=>m.label).sort();
+    assert.deepEqual(shown.sort(),expected);
+    assert(await page.locator('.compare-tile[data-row="clusters"][data-species="'+sp+'"] .shared-cluster-note').count());
+   }
    await page.locator('#cluster').selectOption('mouse · Drd2_Pdzd2');
    await page.waitForFunction(()=>document.querySelectorAll('.compare-tile .empty-plot').length===4&&document.querySelectorAll('.compare-tile canvas').length===2);
    await page.locator('#cluster').selectOption('');
