@@ -2,7 +2,7 @@ name: Build and deploy all species
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/deploy-all.yml']
+    paths: ['.github/workflows/deploy-all.yml', 'app.js', 'index.html', 'tests/**', 'prepare_mouse.R', 'prepare_primate.R']
 permissions:
   contents: read
   pages: write
@@ -43,6 +43,7 @@ jobs:
           if [ "$SPECIES" = mouse ]; then Rscript prepare_mouse.R; else Rscript prepare_primate.R "$SPECIES"; fi
           cp source.sha256 "data/$SPECIES/source.sha256"
           test -s "data/$SPECIES/index.json"
+          test -s "data/$SPECIES/qc.json"
       - uses: actions/upload-artifact@v4
         with:
           name: dataset-${{ matrix.species }}
