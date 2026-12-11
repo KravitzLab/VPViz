@@ -2,7 +2,7 @@ name: Build and deploy all species
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/deploy-all.yml', 'app.js', 'index.html', 'tests/**', 'prepare_mouse.R', 'prepare_primate.R']
+    paths: ['.github/workflows/deploy-all.yml', 'app.js', 'index.html', 'tests/**', 'prepare_mouse.R', 'prepare_primate.R', 'tools/prepare_discovery.py']
 permissions:
   contents: read
   pages: write
@@ -37,13 +37,18 @@ jobs:
       - name: Install R dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends r-base r-cran-matrix r-cran-jsonlite r-cran-irlba r-cran-uwot
+          sudo apt-get install -y --no-install-recommends r-base r-cran-matrix r-cran-jsonlite r-cran-irlba r-cran-uwot python3-numpy
       - name: Convert and verify
         run: |
           if [ "$SPECIES" = mouse ]; then Rscript prepare_mouse.R; else Rscript prepare_primate.R "$SPECIES"; fi
           cp source.sha256 "data/$SPECIES/source.sha256"
           test -s "data/$SPECIES/index.json"
           test -s "data/$SPECIES/qc.json"
+      - name: Build and verify genome-wide summaries
+        run: |
+          /usr/bin/python3 tools/prepare_discovery.py --selftest
+          /usr/bin/python3 tools/prepare_discovery.py "data/$SPECIES"
+          test -s "data/$SPECIES/discovery/index.json"
       - uses: actions/upload-artifact@v4
         with:
           name: dataset-${{ matrix.species }}

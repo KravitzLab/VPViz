@@ -39,13 +39,44 @@ function scatter(c,ids,x,y,color){
  draw();
 }
 function color(v,lo,hi){const q=Math.max(0,Math.min(1,(v-lo)/(hi-lo||1)));return 'hsl('+(250-230*q)+' 75% '+(30+25*q)+'%)'}
-function table(rows){if(!rows.length)return;const keys=Object.keys(rows[0]);out.insertAdjacentHTML('beforeend','<table><thead><tr>'+keys.map(k=>'<th>'+esc(k)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(o=>'<tr>'+keys.map(k=>'<td>'+esc(typeof o[k]==='number'?Number(o[k].toFixed(4)):o[k])+'</td>').join('')+'</tr>').join('')+'</tbody></table>');const b=document.createElement('button');b.textContent='Download CSV';b.onclick=()=>{const q=x=>'"'+String(x).replace(/"/g,'""')+'"',csv=[keys.map(q).join(','),...rows.map(r=>keys.map(k=>q(r[k])).join(','))].join('\n'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download='VPViz-summary.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};out.append(b)}
-const discoveryOptions={reference:'remaining',rank:'difference_pp',minDetection:0};
+function table(rows,displayLimit=rows.length){if(!rows.length)return;const keys=Object.keys(rows[0]);out.insertAdjacentHTML('beforeend','<table><thead><tr>'+keys.map(k=>'<th>'+esc(k)+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(0,displayLimit).map(o=>'<tr>'+keys.map(k=>'<td>'+esc(typeof o[k]==='number'?Number(o[k].toFixed(4)):o[k])+'</td>').join('')+'</tr>').join('')+'</tbody></table>');const b=document.createElement('button');b.textContent='Download CSV';b.onclick=()=>{const q=x=>'"'+String(x).replace(/"/g,'""')+'"',csv=[keys.map(q).join(','),...rows.map(r=>keys.map(k=>q(r[k])).join(','))].join('\n'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download='VPViz-summary.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};out.append(b)}
+const genomeCache=new WeakMap();
+async function genomeRows(d,selected,reference,seq){
+ const manifest=await json('discovery/index.json');
+ if(seq!==epoch)return [];
+ if(manifest.version!==1||manifest.species!==d.species||!Array.isArray(manifest.genes)||manifest.genes.length!==d.genes.length||manifest.genes.some((g,i)=>g!==d.genes[i])||!Array.isArray(manifest.clusters))throw Error('Genome-wide summary does not match the dataset');
+ const counts=ids=>{const m=new Map();for(const i of ids){const c=d.cells[i].cluster;m.set(c,(m.get(c)||0)+1)}return m};
+ const a=counts(selected),b=counts(reference),full=counts(d.cells.map((_,i)=>i));
+ if(manifest.clusters.length!==full.size||new Set(manifest.clusters.map(c=>c.label)).size!==full.size||manifest.clusters.some(c=>c.n!==full.get(c.label)||!/^[0-9]+\.json\.gz$/.test(c.file)))throw Error('Invalid genome-wide population manifest');
+ for(const m of [a,b])for(const [label,n] of m)if(n!==full.get(label))throw Error('Genome-wide discovery requires complete annotated populations. Use candidate genes for partial populations.');
+ const needed=manifest.clusters.filter(c=>a.has(c.label)||b.has(c.label)),n=d.genes.length;
+ const da=new Float64Array(n),db=new Float64Array(n),sa=new Float64Array(n),sb=new Float64Array(n);
+ let store=genomeCache.get(d);if(!store){store=new Map();genomeCache.set(d,store)}
+ async function fetchCluster(c){
+  if(store.has(c.label))return store.get(c.label);
+  const raw=await binary('discovery/'+c.file);
+  const p=JSON.parse(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+  if(!Array.isArray(p.detected)||!Array.isArray(p.sum_log1p_cp10k)||p.detected.length!==n||p.sum_log1p_cp10k.length!==n||p.detected.some(x=>!Number.isInteger(x)||x<0||x>c.n)||p.sum_log1p_cp10k.some(x=>!Number.isFinite(x)||x<0))throw Error('Invalid genome-wide summary: '+c.label);
+  store.set(c.label,p);return p;
+ }
+ for(let k=0;k<needed.length;k+=4){
+  if(seq!==epoch)return [];
+  const batch=needed.slice(k,k+4),parts=await Promise.all(batch.map(fetchCluster));
+  if(seq!==epoch)return [];
+  batch.forEach((c,j)=>{const p=parts[j],det=a.has(c.label)?da:db,sum=a.has(c.label)?sa:sb;for(let i=0;i<n;i++){det[i]+=p.detected[i];sum[i]+=p.sum_log1p_cp10k[i]}});
+  status.textContent='Loading population summaries · '+Math.min(k+4,needed.length)+' / '+needed.length;
+ }
+ return d.genes.map((gene,i)=>{
+  const ap=100*da[i]/selected.length,bp=100*db[i]/reference.length,am=sa[i]/selected.length,bm=sb[i]/reference.length;
+  return {gene,selected_n:selected.length,reference_n:reference.length,selected_pct:ap,reference_pct:bp,difference_pp:ap-bp,selected_mean:am,reference_mean:bm,mean_difference:am-bm};
+ });
+}
+const discoveryOptions={reference:'remaining',rank:'difference_pp',minDetection:0,scope:'panel'};
 async function findGenes(d,selected,seq){
  out.className='';
  status.textContent=d.species+' · '+selected.length.toLocaleString()+' nuclei selected';
  const explanation=document.createElement('p');
- explanation.textContent='Rank candidate genes from the gene panel / dot plot field by detection-rate difference. Compare selected nuclei with a non-overlapping reference in the same species, sex and sample filters. Results are descriptive, not statistical significance.';
+ explanation.textContent='Rank genes by descriptive differences in detection or normalized expression. Compare selected nuclei with a non-overlapping reference in the same species, sex and sample filters. Results are descriptive, not statistical significance.';
  out.append(explanation);
  const controls=document.createElement('div');controls.className='plot-tools';
  function selectControl(label,key,options){
@@ -54,11 +85,16 @@ async function findGenes(d,selected,seq){
   for(const [value,name] of options){const option=document.createElement('option');option.value=value;option.textContent=name;input.append(option)}
   input.value=discoveryOptions[key];input.onchange=()=>{discoveryOptions[key]=input.value;render()};wrap.append(input);controls.append(wrap);
  }
+ selectControl('Genes','scope',[['panel','Candidate / panel genes'],['genome','All genes (whole populations)']]);
  selectControl('Reference','reference',[['remaining','All remaining nuclei'],['celltype','Same major cell type(s)'],['neuronal','Same neuronal class(es)']]);
  selectControl('Rank by','rank',[['difference_pp','Detection difference'],['mean_difference','Mean expression difference'],['selected_pct','Detection in selection']]);
  const threshold=document.createElement('label');threshold.textContent='Minimum detection in selection (%) ';
  const min=document.createElement('input');min.id='discovery-min';min.type='number';min.min='0';min.max='100';min.step='5';min.value=discoveryOptions.minDetection;min.style.width='70px';
  min.onchange=()=>{discoveryOptions.minDetection=Math.max(0,Math.min(100,Number(min.value)||0));render()};threshold.append(min);controls.append(threshold);out.append(controls);
+ const genome=discoveryOptions.scope==='genome';
+ if(genome&&(!$('cluster').value||['sex','sample','positive','negative'].some(id=>$(id).value.trim()))){
+  const p=document.createElement('p');p.textContent='Genome-wide discovery requires one complete annotated cell population. Select a cell population and clear sex, sample and detection filters, or switch to candidate / panel genes.';out.append(p);return;
+ }
  const chosen=new Set(selected);
  const refMode=discoveryOptions.reference,rank=discoveryOptions.rank,minPct=discoveryOptions.minDetection;
  const major=new Set(selected.map(i=>d.cells[i].celltype||d.cells[i].cluster));
@@ -66,6 +102,11 @@ async function findGenes(d,selected,seq){
  const matchesReference=c=>refMode==='remaining'||(refMode==='celltype'?major.has(c.celltype||c.cluster):neuronal.has(c.neuronal_celltype||c.celltype||c.cluster));
  const reference=d.cells.map((_,i)=>i).filter(i=>!chosen.has(i)&&matchesReference(d.cells[i])&&(!$('sex').value||String(d.cells[i].sex)===$('sex').value)&&(!$('sample').value||String(d.cells[i].sample)===$('sample').value));
  if(!reference.length){const p=document.createElement('p');p.textContent='Select a cell population or apply gene detection filters to define a population smaller than the reference.';out.append(p);return}
+ let rows=[];
+ if(genome){
+  const info=document.createElement('p');info.textContent='Comparing all '+d.genes.length.toLocaleString()+' genes using precomputed whole-population summaries. Selected '+selected.length.toLocaleString()+' · reference '+reference.length.toLocaleString()+' nuclei.';out.append(info);
+  rows=await genomeRows(d,selected,reference,seq);
+ }else{
  const defining=new Set(['positive','negative'].flatMap(id=>$(id).value.split(',').map(x=>x.trim()).filter(Boolean).map(resolve)));
  const symbols=[...new Set($('multi').value.split(',').map(x=>x.trim()).filter(Boolean))];
  if(symbols.length>100)throw Error('Find genes supports up to 100 candidate symbols per run.');
@@ -75,19 +116,20 @@ async function findGenes(d,selected,seq){
  info.textContent=selected.length.toLocaleString()+' selected · '+reference.length.toLocaleString()+' reference · '+genes.length+' candidate genes'+(missing.length?' · Unavailable: '+missing.join(', '):'')+(defining.size?' · Genes used to define the selection are excluded.':'');
  out.append(info);
  if(!genes.length)return;
- const rows=[];
  for(let j=0;j<genes.length;j+=8){
   const batch=genes.slice(j,j+8),vectors=await Promise.all(batch.map(values));
   if(seq!==epoch)return;
   batch.forEach((gene,k)=>{const a=summarize(selected,vectors[k]),b=summarize(reference,vectors[k]);rows.push({gene,selected_n:a.n,reference_n:b.n,selected_pct:a.pct,reference_pct:b.pct,difference_pp:a.pct-b.pct,selected_mean:a.mean,reference_mean:b.mean,mean_difference:a.mean-b.mean})});
   status.textContent='Finding genes · '+Math.min(j+8,genes.length)+' / '+genes.length;
  }
+ }
  if(seq!==epoch)return;
  const shown=rows.filter(r=>r.selected_pct>=minPct);
  shown.sort((a,b)=>b[rank]-a[rank]||b.difference_pp-a.difference_pp||a.gene.localeCompare(b.gene));
  status.textContent=d.species+' · '+selected.length.toLocaleString()+' nuclei · '+shown.length+' / '+rows.length+' genes compared · '+d.units;
  if(!shown.length){const p=document.createElement('p');p.textContent='No candidates meet the minimum detection threshold.';out.append(p);return}
- table(shown);
+ table(shown,genome?100:shown.length);
+ if(genome){const note=document.createElement('p');note.id='genome-results';note.textContent='Showing '+Math.min(100,shown.length)+' of '+shown.length.toLocaleString()+' matching genes; CSV includes every matching gene.';out.append(note)}
  const caption=document.createElement('p');caption.textContent='Click a gene to view its expression UMAP in the selected population.';out.append(caption);
  for(const [i,tr] of [...out.querySelectorAll('tbody tr')].entries()){
   const button=document.createElement('button');button.textContent=shown[i].gene;button.title='View '+shown[i].gene+' expression UMAP';
