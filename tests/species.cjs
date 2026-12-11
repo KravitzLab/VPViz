@@ -63,7 +63,7 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
    await page.locator('#cluster').selectOption('');
    await page.waitForFunction(()=>document.querySelectorAll('.compare-tile canvas').length===6);
    assert.match(await page.locator('.combined-note').getAttribute('title'),/no joint embedding/);
-   assert.equal(await page.locator('#folder').isDisabled(),true);
+   assert.equal(await page.locator('#folder').count(),0);
    assert.match(await page.locator('link[rel=icon]').getAttribute('href'),/^data:image\/svg\+xml,/);
    await page.locator('#gene').fill('Drd2');
    await page.getByRole('button',{name:'Data',exact:true}).click();

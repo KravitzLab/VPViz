@@ -14,7 +14,7 @@ Study: [Science Advances, doi:10.1126/sciadv.adq6017](https://doi.org/10.1126/sc
 
 ## Using the browser
 
-Choose a species, cell population, primary gene and optional second gene. Filter by sex, sample/animal label, or combinations of detected and undetected genes. Explore UMAPs, dot plots, distributions, co-expression, and candidate-gene rankings. Use Reset filters to return to the full dataset. CSV downloads contain descriptive summaries.
+Choose a species, cell population, primary gene and optional second gene. Use Slice data to filter by cell population, sex, sample/animal label, or combinations of detected and undetected genes. Explore UMAPs, dot plots, distributions, co-expression, and candidate-gene rankings. Use Reset filters to return to the full dataset. CSV downloads contain descriptive summaries.
 
 Expression values are log1p(counts per 10,000) computed from the deposited raw counts; detection means a nonzero deposited count, not proof of biological presence or absence. Original cell annotations are retained. UMAP coordinates are independently recomputed per species, not the published coordinates or a joint cross-species embedding.
 
@@ -24,7 +24,7 @@ Find genes compares selected nuclei with a non-overlapping reference matching cu
 
 The [independent data host](https://github.com/KravitzLab/VPViz-data) publishes the pinned datasets. The [full scientific validation workflow](.github/workflows/deploy-all.yml) downloads GEO files, runs `prepare_mouse.R` and `prepare_primate.R` with R/Matrix/jsonlite/irlba/uwot, and builds a static site. The Python/NumPy discovery preparation independently decodes all gene files, checks per-nucleus totals and generates compressed cluster-level summaries. The converters round-trip verify every sparse gene vector against the original matrix and record QC and source checksums. The [UI deployment workflow](.github/workflows/deploy-ui.yml) verifies the public data host and tests the browser against it before uploading only the interface. The full scientific validation workflow no longer publishes to the UI site. Configure Pages to use GitHub Actions, not the repository root.
 
-For local development, the source HTML defaults to relative data paths. Place converted datasets under `site/data/<species>/`, copy `index.html` and `app.js` to `site/`, then run `python3 -m http.server 8000 --directory site`. A converted species folder containing index.json and genes/ may also be opened through the browser's Advanced local-data control. No analysis server is required.
+For local development, the source HTML defaults to relative data paths. Place converted datasets under `site/data/<species>/`, copy `index.html` and `app.js` to `site/`, then run `python3 -m http.server 8000 --directory site`. No analysis server is required.
 
 See [Actions](https://github.com/KravitzLab/VPViz/actions) for the latest verified build and deployment.
 
