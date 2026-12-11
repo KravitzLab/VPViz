@@ -1,5 +1,6 @@
 const {chromium,firefox}=require('playwright');
 const assert=require('node:assert/strict');
+const fs=require('node:fs'),zlib=require('node:zlib');
 (async()=>{
  for(const engine of [chromium,firefox]){
   const browser=await engine.launch({headless:true});
@@ -81,6 +82,23 @@ const assert=require('node:assert/strict');
    const hit=await page.locator('#output tbody tr').first().locator('button').innerText();
    await page.locator('#output tbody tr').first().locator('button').click();
    await page.waitForFunction(g=>document.querySelectorAll('#output h3')[1]?.textContent.startsWith(g+' ·'),hit);
+   await page.getByRole('button',{name:'Reset filters'}).click();
+   await page.locator('#gene').fill('Drd2');
+   await page.getByRole('button',{name:'Samples',exact:true}).click();
+   const d=JSON.parse(fs.readFileSync('site/data/mouse/index.json'));
+   const raw=zlib.gunzipSync(fs.readFileSync('site/data/mouse/genes/'+d.genes.indexOf('Drd2')+'.bin.gz'));
+   const expression=new Float64Array(d.cells.length);
+   for(let k=0;k<raw.length/4;k++){const i=raw.readUInt16LE(2*k),count=raw.readUInt16LE(raw.length/2+2*k);expression[i]=Math.log1p(10000*count/d.totals[i])}
+   const expected=new Map();
+   d.cells.forEach((c,i)=>{const key=String(c.sample??'').trim();if(!key)return;const r=expected.get(key)||{n:0,detected:0,sum:0};r.n++;r.detected+=Number(expression[i]>0);r.sum+=expression[i];expected.set(key,r)});
+   await page.waitForFunction(n=>document.querySelectorAll('#output tbody tr').length===n&&!!document.querySelector('#sample-summary'),expected.size);
+   const samples=await page.locator('#output tbody tr').evaluateAll(rs=>rs.map(r=>Array.from(r.cells,c=>c.textContent)));
+   for(const r of samples){const e=expected.get(r[0]);assert(e);assert.equal(Number(r[3]),e.n);assert.equal(Number(r[4]),e.detected);assert(Math.abs(Number(r[5])-100*e.detected/e.n)<0.000051);assert(Math.abs(Number(r[6])-e.sum/e.n)<0.000051)}
+   const first=samples[0][0];
+   await page.locator('#sample').selectOption(first);
+   await page.waitForFunction(key=>document.querySelectorAll('#output tbody tr').length===1&&document.querySelector('#output tbody td')?.textContent===key,first);
+   await page.getByRole('button',{name:'Reset filters'}).click();
+   await page.waitForFunction(n=>document.querySelectorAll('#output tbody tr').length===n,expected.size);
    assert.deepEqual(errors,[]);
    console.log(engine.name()+': mouse UMAP, Drd2 detection, cluster filter, dot plot, co-expression, CSV and dark mode passed');
   }finally{await browser.close()}
