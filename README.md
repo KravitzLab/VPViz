@@ -41,3 +41,5 @@ Find genes settings live in the sidebar; Search genes combines whole-transcripto
 Study checkboxes are staged for the Allen HMBA human VeP dataset (CC BY-NC 4.0). The optional source is disabled until the independent data host declares a verified human VeP release in version.json. When enabled, Human is a separate source and Compare keeps study-specific annotations and denominator definitions. No human nuclei are available until that verification and publication have completed.
 
 Human integration validation: 25,455 nuclei from five donors, 16,630 aligned genes and 52 groups. Human-specific raw count, study selection, and four-column regression tests run when the verified data release is available. Find genes restricts references to the study/studies represented in the selection; no statistical inference is implied.
+
+Production data hosts are independent: Yang/Fang `/VPViz-data/data/`, Allen human `/VPViz-HMBA/data/`. The optional human release marker is fetched from the HMBA host. The original data remain available if the optional host is not yet published. Local development can use one `data/` root for both.

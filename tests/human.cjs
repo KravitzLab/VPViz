@@ -3,7 +3,8 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),zlib=require('node:zlib');
 const root=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
 (async()=>{
- const version=JSON.parse(fs.readFileSync(root+'version.json'));
+ const marker=fs.existsSync(root+'human-version.json')?'human-version.json':'version.json';
+ const version=JSON.parse(fs.readFileSync(root+marker));
  if(!version.human?.verified){assert(!process.env.VPVIZ_REQUIRE_HUMAN,'Verified human release is required');console.log('Human release not published; skipping human integration tests');return}
  for(const engine of [chromium,firefox]){
   const browser=await engine.launch();

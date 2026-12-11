@@ -24,6 +24,8 @@ jobs:
           cp index.html app.js site/
           sed -i 's|name="vpviz-data-root" content="data/"|name="vpviz-data-root" content="/VPViz-data/data/"|' site/index.html
           grep -q 'name="vpviz-data-root" content="/VPViz-data/data/"' site/index.html
+          sed -i 's|name="vpviz-human-root" content="data/"|name="vpviz-human-root" content="/VPViz-HMBA/data/"|' site/index.html
+          grep -q 'name="vpviz-human-root" content="/VPViz-HMBA/data/"' site/index.html
           node --check app.js
           script_hash=$(sha256sum app.js | cut -c1-16)
           cp app.js "site/app-$script_hash.js"

@@ -2,7 +2,8 @@
 const $=id=>document.getElementById(id),out=$('output'),status=$('status');let data=null,cache=new Map(),tab='UMAP',epoch=0,loadEpoch=0;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dataBase=document.querySelector('meta[name="vpviz-data-root"]')?.content||'data/';
-const dataURL=(species,path)=>dataBase+species+'/'+path;
+const humanBase=document.querySelector('meta[name="vpviz-human-root"]')?.content||dataBase;
+const dataURL=(species,path)=>(species==='human'?humanBase:dataBase)+species+'/'+path;
 const manifestCache=new Map();
 async function fetchData(url){const r=await fetch(url,{signal:AbortSignal.timeout(35000)});if(!r.ok)throw Error('Data request failed (HTTP '+r.status+').');return r}
 async function manifest(species){if(manifestCache.has(species))return manifestCache.get(species);const r=await fetchData(dataURL(species,'index.json'));const d=await r.json();manifestCache.set(species,d);return d}
@@ -441,7 +442,7 @@ function refreshStudies(){
 }
 async function checkHumanAvailability(){
  try{
-  const response=await fetchData(dataBase+'version.json'),release=await response.json();
+  const response=await fetchData(humanBase+'version.json'),release=await response.json();
   if(release.human?.verified!==true||release.human?.region!=='VeP'||release.human?.study!=='HMBA')return;
   humanReady=true;$('hmba-status').textContent='';refreshStudies();
  }catch(e){/* The original study stays available if the optional source is unavailable. */}
