@@ -1,0 +1,53 @@
+name: Inspect published mouse data
+on:
+  push:
+    paths: ['.github/workflows/inspect-mouse.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Download original GEO files
+        run: |
+          base=https://ftp.ncbi.nlm.nih.gov/geo/series/GSE277nnn/GSE277465/suppl
+          curl --fail --location --retry 3 --max-time 900 "$base/GSE277465_mouse_gene_matrix.rds.gz" -o mouse.rds.gz
+          curl --fail --location --retry 3 --max-time 120 "$base/GSE277465_mouse_metadata.csv.gz" -o mouse.csv.gz
+          gzip -t mouse.rds.gz mouse.csv.gz
+          sha256sum mouse.rds.gz mouse.csv.gz
+          curl --fail --location --retry 2 --max-time 120 'https://data.mendeley.com/public-files/datasets/fyz3cn8r32/files/a281639d-c055-457c-9aa7-905a82d4931d/file_downloaded' -o source-readme.txt
+          echo '4309ed74d11b34a8d7e97c8925a157c19b016683b8acc9f64f9a2e1aea8450b0  source-readme.txt' | sha256sum -c
+          cat source-readme.txt
+      - name: Install R
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y r-base r-cran-matrix
+      - name: Inspect matrix structure and annotations
+        run: |
+          Rscript - <<'RS' | tee inspection.txt
+          library(Matrix)
+          m <- readRDS('mouse.rds.gz')
+          d <- read.csv('mouse.csv.gz',check.names=FALSE,stringsAsFactors=FALSE)
+          cat('Matrix class:',class(m),'\n')
+          print(dim(m))
+          cat('Matrix row names:\n'); print(head(rownames(m)))
+          cat('Matrix column names:\n'); print(head(colnames(m)))
+          cat('Metadata dimensions and columns:\n'); print(dim(d)); print(names(d)); print(head(d,3))
+          cat('Metadata row names:\n'); print(head(rownames(d)))
+          for(k in names(d)) {
+            cat('COLUMN:',k,'unique:',length(unique(d[[k]])),'missing:',sum(is.na(d[[k]])),'\n')
+            if(length(unique(d[[k]])) <= 100) print(table(d[[k]],useNA='ifany'))
+            cat('Matches matrix rows:',sum(as.character(d[[k]]) %in% rownames(m)),'columns:',sum(as.character(d[[k]]) %in% colnames(m)),'\n')
+          }
+          if(inherits(m,'sparseMatrix')) {print(summary(m@x)); cat('Nonzero entries:',length(m@x),'\n'); cat('Noninteger entries:',sum(m@x != floor(m@x)),'\n')}
+          RS
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mouse-inspection
+          path: |
+            inspection.txt
+            source-readme.txt
