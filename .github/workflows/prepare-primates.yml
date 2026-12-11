@@ -1,0 +1,42 @@
+name: Prepare primate datasets
+on:
+  push:
+    paths: ['.github/workflows/prepare-primates.yml','prepare_primate.R']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prepare:
+    strategy:
+      fail-fast: false
+      matrix:
+        species: [macaque, baboon]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      SPECIES: ${{ matrix.species }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download source data
+        run: |
+          base=https://ftp.ncbi.nlm.nih.gov/geo/series/GSE277nnn/GSE277465/suppl
+          curl -fL --retry 3 "$base/GSE277465_${SPECIES}_gene_matrix.rds.gz" -o "$SPECIES.rds.gz"
+          curl -fL --retry 3 "$base/GSE277465_${SPECIES}_metadata.csv.gz" -o "$SPECIES.csv.gz"
+          gzip -t "$SPECIES.rds.gz" "$SPECIES.csv.gz"
+          mkdir -p provenance
+          sha256sum "$SPECIES.rds.gz" "$SPECIES.csv.gz" | tee "provenance/$SPECIES.sha256"
+      - name: Install R dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends r-base r-cran-matrix r-cran-jsonlite r-cran-irlba r-cran-uwot
+      - name: Convert and verify every gene
+        run: |
+          Rscript prepare_primate.R "$SPECIES"
+          cp "provenance/$SPECIES.sha256" "data/$SPECIES/source.sha256"
+          du -sh "data/$SPECIES"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vpviz-${{ matrix.species }}-data
+          path: data/${{ matrix.species }}
+          compression-level: 0
+          retention-days: 30
