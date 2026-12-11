@@ -28,4 +28,4 @@ For local development, the source HTML defaults to relative data paths. Place co
 
 See [Actions](https://github.com/KravitzLab/VPViz/actions) for the latest verified build and deployment.
 
-Harmonized combines all 145,396 nuclei in a browser-only shared-symbol view. Only symbols that occur unambiguously (case-insensitive) in all three datasets are included; this is not verified orthology, batch correction, or a joint embedding. Original annotations are namespaced by species. UMAPs remain separate, and whole-transcriptome discovery remains species-specific.
+Compare combines all 145,396 nuclei in a browser-only shared-symbol view. Only symbols that occur unambiguously (case-insensitive) in all three datasets are included; this is not verified orthology, batch correction, or a joint embedding. Original annotations are namespaced by species. UMAPs remain separate and are shown in a two-row, three-species comparison grid, and whole-transcriptome discovery remains species-specific.
