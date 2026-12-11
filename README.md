@@ -37,3 +37,5 @@ Violin plots show smoothed, within-population density among detected nuclei only
 Compare-mode dot and violin plots are arranged in three species columns with shared expression scales and one combined downloadable data table. The plots preserve original species-specific cluster labels and do not imply cell-type correspondence.
 
 Find genes settings live in the sidebar; Search genes combines whole-transcriptome, custom lists, and curated panels in one selector. Reference, ranking, and minimum detection remain independently configurable.
+
+Study checkboxes are staged for the Allen HMBA human VeP dataset (CC BY-NC 4.0). The optional source is disabled until the independent data host declares a verified human VeP release in version.json. When enabled, Human is a separate source and Compare keeps study-specific annotations and denominator definitions. No human nuclei are available until that verification and publication have completed.
