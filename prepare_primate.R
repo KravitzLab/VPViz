@@ -16,7 +16,7 @@ m <- readRDS(p)
 d <- read.csv(paste0(species,'.csv.gz'),check.names=FALSE,stringsAsFactors=FALSE)
 expected <- c(macaque=49542L,baboon=57724L)
 print(dim(m)); print(names(d)); print(head(d,2))
-stopifnot(all(c('V1','Class','celltype','neuronal_subtype','neuronal_celltype','sex','samples','nFeature_RNA','nCount_RNA') %in% names(d)))
+stopifnot(all(c('V1','Class','celltype','neuronal_subtype','neuronal_celltype','sex','animal_subject','nFeature_RNA','nCount_RNA') %in% names(d)))
 stopifnot(inherits(m,'dgCMatrix'),ncol(m)==expected[[species]],nrow(m)>0,!anyDuplicated(colnames(m)),!anyDuplicated(rownames(m)),!anyDuplicated(d$V1),setequal(d$V1,colnames(m)),all(is.finite(m@x)),all(m@x>=0),all(m@x==floor(m@x)))
 d <- d[match(colnames(m),d$V1),]
 stopifnot(identical(as.character(d$V1),colnames(m)),all(m@x>0),sum(d$Class=='Neuronal')>0)
@@ -36,7 +36,7 @@ xy <- uwot::umap(pc,n_neighbors=30,min_dist=0.3,n_threads=2,n_sgd_threads=1,verb
 stopifnot(identical(dim(xy),c(ncol(m),2L)),all(is.finite(xy)))
 rm(norm,pc,variance,mu); gc()
 out <- file.path('data',species); dir.create(file.path(out,'genes'),recursive=TRUE,showWarnings=FALSE)
-cells <- data.frame(id=colnames(m),cluster=cluster,x=round(xy[,1],5),y=round(xy[,2],5),celltype=d$celltype,neuronal_celltype=d$neuronal_celltype,sex=d$sex,sample=d$samples)
+cells <- data.frame(id=colnames(m),cluster=cluster,x=round(xy[,1],5),y=round(xy[,2],5),celltype=d$celltype,neuronal_celltype=d$neuronal_celltype,sex=tolower(d$sex),sample=d$animal_subject,hemisphere=d$hemisphere,age_day=d$age_day)
 # Transpose once for efficient extraction; encode each cell index and raw count as uint16.
 # Mouse has fewer than 65536 nuclei and maximum count is below 65536.
 stopifnot(ncol(m)<=65536,max(m@x)<=65535)
