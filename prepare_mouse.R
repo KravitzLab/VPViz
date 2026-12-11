@@ -1,0 +1,50 @@
+library(Matrix)
+library(jsonlite)
+library(irlba)
+library(uwot)
+m <- readRDS('mouse.inner.rds')
+d <- read.csv('mouse.csv.gz',check.names=FALSE,stringsAsFactors=FALSE)
+stopifnot(inherits(m,'dgCMatrix'),identical(dim(m),c(25699L,38130L)),!anyDuplicated(colnames(m)),!anyDuplicated(rownames(m)),!anyDuplicated(d$V1),setequal(d$V1,colnames(m)),all(is.finite(m@x)),all(m@x>=0),all(m@x==floor(m@x)))
+d <- d[match(colnames(m),d$V1),]
+stopifnot(sum(d$Class=='Neuronal')==24870,length(unique(d$celltype))==8,length(unique(d$neuronal_subtype[d$Class=='Neuronal']))==20)
+cluster <- ifelse(d$Class=='Neuronal',d$neuronal_subtype,d$celltype)
+stopifnot(!anyNA(cluster),all(nzchar(cluster)))
+# Library-size normalization uses total counts in the deposited matrix.
+tot <- colSums(m); stopifnot(all(tot>0))
+norm <- m %*% Diagonal(x=10000/tot)
+norm@x <- log1p(norm@x)
+rownames(norm)<-rownames(m); colnames(norm)<-colnames(m)
+mu <- rowMeans(norm); sq <- norm; sq@x <- sq@x^2
+variance <- pmax(0,rowMeans(sq)-mu^2); rm(sq)
+features <- head(order(variance,decreasing=TRUE),2000)
+set.seed(42)
+pc <- irlba::prcomp_irlba(t(norm[features,]),n=30,center=TRUE,scale.=FALSE)$x
+xy <- uwot::umap(pc,n_neighbors=30,min_dist=0.3,n_threads=2,n_sgd_threads=1,verbose=TRUE)
+stopifnot(all(is.finite(xy)))
+out <- 'data/mouse'; dir.create(file.path(out,'genes'),recursive=TRUE,showWarnings=FALSE)
+cells <- data.frame(id=colnames(m),cluster=cluster,x=round(xy[,1],5),y=round(xy[,2],5),celltype=d$celltype,neuronal_celltype=d$neuronal_celltype,sex=d$sex,sample=d$samples)
+# Transpose once for efficient extraction; encode each cell index and raw count as uint16.
+# Mouse has fewer than 65536 nuclei and maximum count is below 65536.
+stopifnot(ncol(m)<=65536,max(m@x)<=65535)
+g <- as(t(m),'CsparseMatrix')
+for(j in seq_len(ncol(g))) {
+  start <- g@p[j]+1L; end <- g@p[j+1L]
+  idx <- if(start<=end) seq.int(start,end) else integer()
+  con <- gzfile(file.path(out,'genes',paste0(j-1L,'.bin.gz')),'wb',compression=6)
+  writeBin(as.integer(g@i[idx]),con,size=2,endian='little')
+  writeBin(as.integer(g@x[idx]),con,size=2,endian='little')
+  close(con)
+}
+write_json(list(species='mouse',units='log1p(counts per 10,000); positive = detected raw count',encoding='u16-gzip',embedding='Recomputed UMAP (not published coordinates)',source='GSE277465',totals=I(as.numeric(tot)),genes=I(rownames(m)),cells=cells),file.path(out,'index.json'),auto_unbox=TRUE,dataframe='rows',digits=NA)
+# Round-trip selected genes against source counts.
+for(symbol in c('Drd1','Drd2','Gad2','Slc17a6')) {
+ j<-match(symbol,rownames(m)); stopifnot(!is.na(j))
+ v<-as.numeric(m[j,]); n<-sum(v>0)
+ con<-gzfile(file.path(out,'genes',paste0(j-1L,'.bin.gz')),'rb')
+ i<-readBin(con,integer(),n=n,size=2,signed=FALSE,endian='little')
+ x<-readBin(con,integer(),n=n,size=2,signed=FALSE,endian='little'); close(con)
+ stopifnot(identical(i,which(v>0)-1L),all(x==v[i+1L]))
+ cat(symbol,'detected nuclei:',n,'\n')
+}
+cat('Validated dimensions:',dim(m),'\n')
+print(table(cluster))
