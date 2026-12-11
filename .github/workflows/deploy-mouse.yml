@@ -1,9 +1,5 @@
-name: Test and deploy mouse browser
+name: Legacy mouse-only validation (manual)
 on:
-  push:
-    paths:
-      - '.github/workflows/deploy-mouse.yml'
-      - 'tests/smoke.cjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -35,16 +31,3 @@ jobs:
         run: |
           python3 -m http.server 8000 --directory site > /tmp/vpviz-http.log 2>&1 &
           node tests/smoke.cjs
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-  deploy:
-    needs: test
-    runs-on: ubuntu-24.04
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy validated site
-        id: deployment
-        uses: actions/deploy-pages@v4
