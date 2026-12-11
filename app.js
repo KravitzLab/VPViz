@@ -351,20 +351,39 @@ function compactPlotTable(rows){
  const heading=document.createElement('summary');heading.textContent='Data table ('+rows.length.toLocaleString()+' rows)';details.append(heading);
  t.before(details);details.append(t);
 }
-function compactCanvas(title,description,width,height,kind){
- const c=canvas(title,description);c.width=width;c.height=height;c.parentElement.classList.add('compact-chart',kind);c.style.width=width+'px';return c;
+function compactCanvas(title,description,width,height,kind,parent=out){
+ const c=canvas(title,description);c.width=width;c.height=height;c.parentElement.classList.add('compact-chart',kind);c.style.width=width+'px';if(parent!==out)parent.append(c.parentElement);return c;
+}
+function comparisonChartGrid(){
+ const grid=document.createElement('div');grid.className='comparison-chart-grid';out.append(grid);return grid;
+}
+function plotPopulations(groups,by,ids){
+ if(data.species!=='harmonized')return [{name:'',groups,ids,parent:out}];
+ const grid=comparisonChartGrid();
+ return sourceSpecies.map(species=>{
+  const parent=document.createElement('div');parent.className='comparison-chart-column';parent.dataset.species=species;grid.append(parent);
+  return {name:species[0].toUpperCase()+species.slice(1),groups:groups.filter(g=>g.startsWith(species+' · ')),ids:ids?.filter(i=>data.cells[i].sourceSpecies===species),parent};
+ });
+}
+function plotLabel(group,pop){return pop.name?group.slice(pop.name.length+3):group}
+function emptyComparison(pop,title){
+ const h=document.createElement('h3');h.className='plot-title';h.textContent=pop.name+' · '+title;pop.parent.append(h);
+ const p=document.createElement('p');p.className='comparison-empty';p.textContent='No nuclei selected';pop.parent.append(p);
 }
 function dotPlot(groups,by,genes,vs){
  const rows=groups.flatMap(group=>genes.map((gene,j)=>({group,gene,...summarize(by.get(group),vs[j])})));
  let max=0;for(const r of rows)max=Math.max(max,r.mean);
- const left=190,top=genes.some(g=>g.length>9)?66:44,dx=36,dy=17,width=left+genes.length*dx+16,height=top+groups.length*dy+10;
- const c=compactCanvas('Dot plot','Dot area = fraction of all selected nuclei with a nonzero count. Color = mean log1p(CP10K), including zero counts.',width,height,'compact-dot');
- const ctx=c.getContext('2d');ctx.font='11px system-ui';ctx.fillStyle=getComputedStyle(document.body).color;
- genes.forEach((g,j)=>{ctx.save();ctx.translate(left+(j+.5)*dx,top-7);ctx.rotate(-Math.PI/3);ctx.textAlign='left';ctx.fillText(g,0,0);ctx.restore()});
- groups.forEach((g,i)=>{ctx.textAlign='left';ctx.fillText(g,5,top+(i+.5)*dy+4,left-10)});
- const gi=new Map(groups.map((g,i)=>[g,i])),gj=new Map(genes.map((g,i)=>[g,i]));
- for(const r of rows){if(!r.pct)continue;ctx.fillStyle=color(r.mean,0,max);ctx.beginPath();ctx.arc(left+(gj.get(r.gene)+.5)*dx,top+(gi.get(r.group)+.5)*dy,7*Math.sqrt(r.pct/100),0,Math.PI*2);ctx.fill()}
- const key=document.createElement('div');key.className='compact-chart-key';key.innerHTML='<span>Detection: <i class="dot-key-small"></i> 25% <i class="dot-key-large"></i> 100%</span><span>Mean expression: 0 <i class="dot-key-scale"></i> '+max.toFixed(2)+'</span>';c.before(key);key.querySelector('.dot-key-scale').style.background='linear-gradient(to right,'+Array.from({length:17},(_,i)=>color(i/16,0,1)).join(',')+')';
+ const key=document.createElement('div');key.className='compact-chart-key';key.innerHTML='<span>Detection: <i class="dot-key-small"></i> 25% <i class="dot-key-large"></i> 100%</span><span>Mean expression: 0 <i class="dot-key-scale"></i> '+max.toFixed(2)+'</span>';out.append(key);key.dataset.max=String(max);key.querySelector('.dot-key-scale').style.background='linear-gradient(to right,'+Array.from({length:17},(_,i)=>color(i/16,0,1)).join(',')+')';
+ for(const pop of plotPopulations(groups,by)){
+  if(!pop.groups.length){emptyComparison(pop,'Dot plot');continue}
+  const compact=!!pop.name,left=compact?116:190,dx=compact?27:36,dy=compact?15:17,top=Math.max(44,Math.min(120,Math.ceil(Math.max(...genes.map(g=>g.length))*5.5))),width=left+genes.length*dx+16,height=top+pop.groups.length*dy+10;
+  const c=compactCanvas(pop.name?pop.name+' · Dot plot':'Dot plot','Dot area = fraction of selected nuclei detected. Color = mean log1p(CP10K) including zeros; shared across species.',width,height,'compact-dot',pop.parent);c.dataset.colorMax=String(max);
+  const ctx=c.getContext('2d');ctx.font=(compact?'10':'11')+'px system-ui';ctx.fillStyle=getComputedStyle(document.body).color;
+  genes.forEach((g,j)=>{ctx.save();ctx.translate(left+(j+.5)*dx,top-7);ctx.rotate(-Math.PI/3);ctx.textAlign='left';ctx.fillText(g,0,0);ctx.restore()});
+  pop.groups.forEach((g,i)=>{ctx.textAlign='left';ctx.fillText(plotLabel(g,pop),5,top+(i+.5)*dy+4,left-10)});
+  const gi=new Map(pop.groups.map((g,i)=>[g,i])),gj=new Map(genes.map((g,i)=>[g,i]));
+  for(const r of rows){if(!r.pct||!gi.has(r.group))continue;ctx.fillStyle=color(r.mean,0,max);ctx.beginPath();ctx.arc(left+(gj.get(r.gene)+.5)*dx,top+(gi.get(r.group)+.5)*dy,(compact?6:7)*Math.sqrt(r.pct/100),0,Math.PI*2);ctx.fill()}
+ }
  compactPlotTable(rows);
 }
 function detectedDistribution(indices,v,scale,bins){
@@ -376,26 +395,26 @@ function detectedDistribution(indices,v,scale,bins){
 }
 function violinPlot(g,ids,groups,by,v){
  let hi=0;for(const i of ids)hi=Math.max(hi,v[i]);
- const scale=hi||1,left=190,right=80,plotWidth=270,width=left+plotWidth+right,top=22,dy=18,height=top+groups.length*dy+30,bins=48;
- const c=compactCanvas(g+' · expression distribution','Positive-count nuclei only in the density silhouette; the detection percentage at right uses all nuclei. Density is independently scaled within each population. Zero counts remain included in the table means.',width,height,'compact-violin');
- const ctx=c.getContext('2d'),fg=getComputedStyle(document.body).color;
- ctx.font='11px system-ui';ctx.fillStyle=fg;ctx.fillText('Detected',left+plotWidth+10,12);
- ctx.strokeStyle='#8885';ctx.lineWidth=.6;
- for(let j=0;j<=4;j++){const x=left+plotWidth*j/4;ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,height-26);ctx.stroke();ctx.fillStyle=fg;ctx.textAlign=j===0?'left':j===4?'right':'center';ctx.fillText((scale*j/4).toFixed(2),x,height-10)}
- const rows=[];
- groups.forEach((group,j)=>{
-  const a=by.get(group),{n,density}=detectedDistribution(a,v,scale,bins),y=top+(j+.5)*dy;
-  const summary=summarize(a,v);rows.push({group,gene:g,...summary});ctx.fillStyle=fg;ctx.textAlign='left';ctx.fillText(group,5,y+4,left-10);ctx.fillText((100*n/a.length).toFixed(1)+'%',left+plotWidth+10,y+4);
-  if(!n)return;
-  const peak=Math.max(...density)||1,half=dy*.39;
-  ctx.fillStyle='#9c86dc';ctx.beginPath();
-  ctx.moveTo(left,y);
-  for(let k=0;k<bins;k++)ctx.lineTo(left+plotWidth*(k+.5)/bins,y-half*density[k]/peak);
-  ctx.lineTo(left+plotWidth,y);
-  for(let k=bins-1;k>=0;k--)ctx.lineTo(left+plotWidth*(k+.5)/bins,y+half*density[k]/peak);
-  ctx.closePath();ctx.fill();
- });
- const note=document.createElement('div');note.className='compact-chart-key';note.textContent='Detected nuclei only · detection % shown separately · log1p(CP10K)';c.before(note);
+ const scale=hi||1,bins=48,rows=[];
+ const note=document.createElement('div');note.className='compact-chart-key';note.textContent='Detected nuclei only · detection % shown separately · log1p(CP10K)';out.append(note);
+ for(const pop of plotPopulations(groups,by,ids)){
+  if(!pop.groups.length){emptyComparison(pop,g+' · Expression');continue}
+  const compact=!!pop.name,left=compact?116:190,right=compact?53:80,plotWidth=compact?135:270,width=left+plotWidth+right,top=22,dy=compact?15:18,height=top+pop.groups.length*dy+30;
+  const c=compactCanvas((pop.name?pop.name+' · ':'')+g+' · expression distribution','Positive-count nuclei only; detection percentage uses all nuclei. Density is independently scaled within each population; horizontal expression scale is shared across species. Zero counts remain included in table means.',width,height,'compact-violin',pop.parent);c.dataset.expressionMax=String(scale);if(!compact)c.before(note);
+  const ctx=c.getContext('2d'),fg=getComputedStyle(document.body).color;
+  ctx.font=(compact?'10':'11')+'px system-ui';ctx.fillStyle=fg;ctx.fillText('Detected',left+plotWidth+5,12);
+  ctx.strokeStyle='#8885';ctx.lineWidth=.6;
+  for(let j=0;j<=4;j++){const x=left+plotWidth*j/4;ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,height-26);ctx.stroke();ctx.fillStyle=fg;ctx.textAlign=j===0?'left':j===4?'right':'center';ctx.fillText((scale*j/4).toFixed(2),x,height-10)}
+  pop.groups.forEach((group,j)=>{
+   const a=by.get(group),{n,density}=detectedDistribution(a,v,scale,bins),y=top+(j+.5)*dy;
+   rows.push({group,gene:g,...summarize(a,v)});ctx.fillStyle=fg;ctx.textAlign='left';ctx.fillText(plotLabel(group,pop),5,y+4,left-10);ctx.fillText((100*n/a.length).toFixed(1)+'%',left+plotWidth+5,y+4);
+   if(!n)return;
+   const peak=Math.max(...density)||1,half=dy*.39;ctx.fillStyle='#9c86dc';ctx.beginPath();ctx.moveTo(left,y);
+   for(let k=0;k<bins;k++)ctx.lineTo(left+plotWidth*(k+.5)/bins,y-half*density[k]/peak);
+   ctx.lineTo(left+plotWidth,y);for(let k=bins-1;k>=0;k--)ctx.lineTo(left+plotWidth*(k+.5)/bins,y+half*density[k]/peak);
+   ctx.closePath();ctx.fill();
+  });
+ }
  compactPlotTable(rows);
 }
 function syncSidebar(){

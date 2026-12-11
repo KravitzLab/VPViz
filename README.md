@@ -33,3 +33,5 @@ Compare combines all 145,396 nuclei in a browser-only shared-symbol view. Only s
 Compare-mode cluster colors follow mouse annotations: exact names and unambiguous multi-marker label extensions share mouse colors; other names get stable additional colors (exact normalized names shared across primates also share a color). Primate legends omit labels already represented by a visible mouse cluster; hover the shared count for the original labels. This is a display convention, not cell-type homology or a new annotation.
 
 Violin plots show smoothed, within-population density among detected nuclei only, with detection percentages shown separately. The underlying data table and mean expression retain all nuclei, including zero counts. Dot size reflects detection percentage and color shows mean expression including zeros.
+
+Compare-mode dot and violin plots are arranged in three species columns with shared expression scales and one combined downloadable data table. The plots preserve original species-specific cluster labels and do not imply cell-type correspondence.
