@@ -70,6 +70,7 @@ function scatter(c,ids,x,y,color){
  c.onpointerup=c.onpointercancel=()=>{drag=null;c.style.cursor='grab'};
  c.onpointermove=e=>{const [a,b]=coords(e);if(drag){dx+=a-drag[0];dy+=b-drag[1];drag=[a,b];redraw();return}let best=null,dist=49;for(const p of points){const q=(px(p)-a)**2+(py(p)-b)**2;if(q<dist){dist=q;best=p}}tip.textContent=best?d.cells[best.i].cluster+' · '+d.cells[best.i].id+' · x '+best.x.toFixed(2)+' · y '+best.y.toFixed(2):'Scroll to zoom · drag to pan'};
  draw();
+ return nextColor=>{for(const p of points)p.color=nextColor(p.i);redraw()};
 }
 function color(v,lo,hi){const q=Math.max(0,Math.min(1,(v-lo)/(hi-lo||1)));return 'hsl('+(250-230*q)+' 75% '+(30+25*q)+'%)'}
 function table(rows,displayLimit=rows.length){if(!rows.length)return;const keys=Object.keys(rows[0]);out.insertAdjacentHTML('beforeend','<table><thead><tr>'+keys.map(k=>'<th>'+esc(k)+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(0,displayLimit).map(o=>'<tr>'+keys.map(k=>'<td>'+esc(typeof o[k]==='number'?Number(o[k].toFixed(4)):o[k])+'</td>').join('')+'</tr>').join('')+'</tbody></table>');const b=document.createElement('button');b.textContent='Download CSV';b.onclick=()=>{const q=x=>'"'+String(x).replace(/"/g,'""')+'"',csv=[keys.map(q).join(','),...rows.map(r=>keys.map(k=>q(r[k])).join(','))].join('\n'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download='VPViz-summary.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};out.append(b)}
@@ -205,13 +206,31 @@ function sampleSummaries(d,ids,g,v){
  table(rows);
 }
 const overlayPalette=['#777b8580','#e76f88','#4bc4dc','#d19bf5','#e9bb4c','#f39b58','#6bce98','#f1f1f1'];
-function expressionPlot(c,d,ids,genes,vectors,lo,hi){
+function expressionRange(max){
+ const state={max:Math.max(0,max),low:0,high:1000,listeners:[],frame:0};
+ state.update=(low,high)=>{state.low=low;state.high=high;for(const listener of state.listeners)listener.sync();if(!state.frame)state.frame=requestAnimationFrame(()=>{state.frame=0;for(const listener of state.listeners)listener.paint()})};
+ return state;
+}
+function expressionRangeControl(legend,state,paint){
+ const lowLabel=document.createElement('span'),highLabel=document.createElement('span');lowLabel.className=highLabel.className='scale-label';
+ const scale=document.createElement('span');scale.className='scale expression-range';scale.title='Drag either handle to change the color range. Values outside the range use the nearest endpoint color. Zero counts remain gray.';
+ const gradient=document.createElement('span');gradient.className='range-gradient';gradient.style.background='linear-gradient(to right,'+Array.from({length:17},(_,j)=>color(j/16,0,1)).join(',')+')';scale.append(gradient);
+ const inputs=['Minimum','Maximum'].map((name,i)=>{const el=document.createElement('input');el.type='range';el.min='0';el.max='1000';el.step='1';el.className=i?'range-max':'range-min';el.setAttribute('aria-label',name+' expression color limit');el.disabled=state.max===0;scale.append(el);return el});
+ const reset=document.createElement('button');reset.type='button';reset.className='range-reset';reset.textContent='↺';reset.title='Reset expression range';reset.setAttribute('aria-label','Reset expression range');reset.onclick=()=>state.update(0,1000);reset.disabled=state.max===0;
+ const note=document.createElement('small');note.textContent='log1p(CP10K)';
+ const sync=()=>{inputs[0].value=String(state.low);inputs[1].value=String(state.high);const low=state.max*state.low/1000,high=state.max*state.high/1000;lowLabel.textContent=low.toFixed(2);highLabel.textContent=high.toFixed(2);inputs[0].setAttribute('aria-valuetext',low.toFixed(3));inputs[1].setAttribute('aria-valuetext',high.toFixed(3));gradient.style.left=(state.low/10)+'%';gradient.style.right=(100-state.high/10)+'%';legend.dataset.low=String(low);legend.dataset.high=String(high)};
+ inputs[0].oninput=()=>state.update(Math.min(Number(inputs[0].value),state.high-1),state.high);
+ inputs[1].oninput=()=>state.update(state.low,Math.max(Number(inputs[1].value),state.low+1));
+ state.listeners.push({sync,paint});sync();legend.append(lowLabel,scale,highLabel,note,reset);
+}
+function expressionPlot(c,d,ids,genes,vectors,lo,hi,range=expressionRange(hi)){
  const multiple=genes.length>1,counts=new Uint32Array(1<<genes.length);
  const mask=i=>vectors.reduce((m,v,j)=>m|(v[i]>0?1<<j:0),0);
  const neutral=$('dark').checked?'#777b855c':'#8a8e986b';
- const expressionColor=x=>x<=0?neutral:color(x,0,hi);
+ let palette=[];const updatePalette=()=>{palette=Array.from({length:129},(_,j)=>color(j/128,0,1))};updatePalette();
+ const expressionColor=x=>{if(x<=0)return neutral;const low=range.max*range.low/1000,high=range.max*range.high/1000;return palette[Math.round(128*Math.max(0,Math.min(1,(x-low)/(high-low||1))))]};
  const sorted=ids.slice().sort((a,b)=>multiple?Number(mask(a)>0)-Number(mask(b)>0):vectors[0][a]-vectors[0][b]);
- scatter(c,sorted,i=>d.cells[i].x,i=>d.cells[i].y,i=>multiple?(mask(i)?overlayPalette[mask(i)]:neutral):expressionColor(vectors[0][i]));
+ const recolor=scatter(c,sorted,i=>d.cells[i].x,i=>d.cells[i].y,i=>multiple?(mask(i)?overlayPalette[mask(i)]:neutral):expressionColor(vectors[0][i]));
  const legend=document.createElement('div');legend.className='gene-legend';legend.setAttribute('aria-label',multiple?'Gene detection legend':'Expression color scale');
  function item(label,tint,count,m){
   const span=document.createElement('span');span.className='legend-category';
@@ -228,11 +247,9 @@ function expressionPlot(c,d,ids,genes,vectors,lo,hi){
   const note=document.createElement('small');note.textContent='Detection only · hover legend for counts';legend.append(note);
  }else{
   item('Undetected',neutral);
-  const scale=document.createElement('span');scale.className='scale';scale.style.background='linear-gradient(to right,'+Array.from({length:17},(_,j)=>color(j/16,0,1)).join(',')+')';
-  const low=document.createElement('span');low.className='scale-label';low.textContent='0';const high=document.createElement('span');high.className='scale-label';high.textContent=hi.toFixed(2);
-  const note=document.createElement('small');note.textContent='log1p(CP10K)';legend.append(low,scale,high,note);
+  expressionRangeControl(legend,range,()=>recolor(i=>expressionColor(vectors[0][i])));
  }
- c.parentElement.append(legend);
+ c.before(legend);
 }
 // Visual matching only: exact annotation names first, then an unambiguous
 // mouse annotation extended by extra marker tokens. Never merge by one marker.
@@ -263,6 +280,7 @@ function combinedUMAP(d,ids,g,v,colors,overlayGenes,overlayVectors){
  out.className='plots compare-plots';
  const p=document.createElement('p');p.className='combined-note';p.textContent='Shared cluster colors · primate legends show differences';p.title='Colors match original annotation names or unambiguous mouse labels extended by extra markers. Similar names do not establish cell-type homology. Primate legends show clusters without a displayed mouse match. Shared gene symbols: orthology not verified; no joint embedding or batch correction.';p.tabIndex=0;p.setAttribute('aria-description',p.title);out.append(p);
  let hi=0;for(const i of ids)hi=Math.max(hi,v[i]);
+ const range=expressionRange(hi);
  const populations=sourceSpecies.map(species=>({species,name:species[0].toUpperCase()+species.slice(1),ids:ids.filter(i=>d.cells[i].sourceSpecies===species),embedding:d.parts.find(p=>p.species===species)?.d.embedding||'Independent recomputed UMAP'}));
  function tile(pop,row,title,detail){
   if(pop.ids.length){const c=canvas(title,detail);c.parentElement.classList.add('compare-tile');c.parentElement.dataset.species=pop.species;c.parentElement.dataset.row=row;return c}
@@ -290,7 +308,7 @@ function combinedUMAP(d,ids,g,v,colors,overlayGenes,overlayVectors){
  }
  for(const pop of populations){
   const c=tile(pop,'expression',pop.name+' · '+(overlayGenes.length>1?overlayGenes.join(' + '):g),pop.embedding+' · '+d.units+(overlayGenes.length>1?' · Detected combinations':' · Shared range 0–'+hi.toPrecision(3)));
-  if(c)expressionPlot(c,d,pop.ids,overlayGenes,overlayVectors,0,hi);
+  if(c)expressionPlot(c,d,pop.ids,overlayGenes,overlayVectors,0,hi,range);
  }
 }
 function syncFilterSliders(){
