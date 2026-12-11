@@ -35,3 +35,5 @@ Compare-mode cluster colors follow mouse annotations: exact names and unambiguou
 Violin plots show smoothed, within-population density among detected nuclei only, with detection percentages shown separately. The underlying data table and mean expression retain all nuclei, including zero counts. Dot size reflects detection percentage and color shows mean expression including zeros.
 
 Compare-mode dot and violin plots are arranged in three species columns with shared expression scales and one combined downloadable data table. The plots preserve original species-specific cluster labels and do not imply cell-type correspondence.
+
+Find genes settings live in the sidebar; Search genes combines whole-transcriptome, custom lists, and curated panels in one selector. Reference, ranking, and minimum detection remain independently configurable.

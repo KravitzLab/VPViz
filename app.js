@@ -109,36 +109,32 @@ async function genomeRows(d,selected,reference,seq){
  });
 }
 const discoveryOptions={reference:'remaining',rank:'difference_pp',minDetection:0,scope:'panel',candidates:'Drd1,Drd2,Gad2,Slc17a6',panel:''};
+function syncDiscoverySidebar(){
+ const genome=discoveryOptions.scope==='genome';
+ $('discoveryControls').hidden=tab!=='Find genes';
+ $('discovery-custom').hidden=genome;
+ const note=$('discovery-scope-note');
+ note.textContent=genome?'All genes: select a whole cluster in one species.':'';
+}
+function initDiscoveryControls(){
+ const scope=$('discovery-scope'),list=$('discovery-candidates');
+ scope.onchange=()=>{
+  const value=scope.value;
+  discoveryOptions.scope=value==='genome'?'genome':'panel';
+  discoveryOptions.panel=value.startsWith('preset:')?value.slice(7):'';
+  if(discoveryOptions.panel){discoveryOptions.candidates=discoveryOptions.panel;list.value=discoveryOptions.candidates}
+  syncDiscoverySidebar();render();
+ };
+ list.onchange=()=>{discoveryOptions.candidates=list.value;discoveryOptions.panel='';scope.value='panel';render()};
+ list.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();list.blur()}});
+ for(const key of ['reference','rank'])$('discovery-'+key).onchange=e=>{discoveryOptions[key]=e.target.value;render()};
+ $('discovery-min').onchange=e=>{discoveryOptions.minDetection=Math.max(0,Math.min(100,Number(e.target.value)||0));e.target.value=discoveryOptions.minDetection;render()};
+}
 async function findGenes(d,selected,seq){
  out.className='';
  status.textContent=(d.species==='harmonized'?'Compare':d.species)+' · '+selected.length.toLocaleString()+' nuclei selected';
- const explanation=document.createElement('p');
- explanation.textContent='Rank genes by descriptive differences in detection or normalized expression. Compare selected nuclei with a non-overlapping reference in the same species, sex and sample filters. Results are descriptive, not statistical significance.';
- out.append(explanation);
- const controls=document.createElement('div');controls.className='plot-tools';
- function selectControl(label,key,options){
-  const wrap=document.createElement('label');wrap.textContent=label+' ';
-  const input=document.createElement('select');input.id='discovery-'+key;
-  for(const [value,name] of options){const option=document.createElement('option');option.value=value;option.textContent=name;input.append(option)}
-  input.value=discoveryOptions[key];input.onchange=()=>{discoveryOptions[key]=input.value;render()};wrap.append(input);controls.append(wrap);
- }
- selectControl('Genes','scope',[['panel','Candidate / panel genes'],['genome','All genes (whole populations)']]);
- selectControl('Reference','reference',[['remaining','All remaining nuclei'],['celltype','Same major cell type(s)'],['neuronal','Same neuronal class(es)']]);
- selectControl('Rank by','rank',[['difference_pp','Detection difference'],['mean_difference','Mean expression difference'],['selected_pct','Detection in selection']]);
- const threshold=document.createElement('label');threshold.textContent='Minimum detection in selection (%) ';
- const min=document.createElement('input');min.id='discovery-min';min.type='number';min.min='0';min.max='100';min.step='5';min.value=discoveryOptions.minDetection;min.style.width='70px';
- min.onchange=()=>{discoveryOptions.minDetection=Math.max(0,Math.min(100,Number(min.value)||0));render()};threshold.append(min);controls.append(threshold);out.append(controls);
+ const explanation=document.createElement('p');explanation.className='discovery-caption';explanation.textContent='Descriptive gene rankings · selected vs. reference nuclei';explanation.title='Non-overlapping reference using the same sex and sample filters. These are descriptive comparisons, not statistical significance tests.';out.append(explanation);
  const genome=discoveryOptions.scope==='genome';
- if(!genome){
-  const row=document.createElement('div');row.className='discovery-candidates';
-  const panelLabel=document.createElement('label');panelLabel.textContent='Candidate panel';
-  const panel=$('panel').cloneNode(true);panel.id='discovery-panel';panel.value=discoveryOptions.panel;panelLabel.append(panel);
-  const genesLabel=document.createElement('label');genesLabel.textContent='Candidate genes';
-  const input=document.createElement('input');input.id='discovery-candidates';input.value=discoveryOptions.candidates;input.placeholder='Comma-separated genes';genesLabel.append(input);
-  panel.onchange=()=>{discoveryOptions.panel=panel.value;if(panel.value)discoveryOptions.candidates=panel.value;render()};
-  input.onchange=()=>{discoveryOptions.candidates=input.value;discoveryOptions.panel='';render()};
-  row.append(panelLabel,genesLabel);out.append(row);
- }
  if(genome&&d.species==='harmonized'){const p=document.createElement('p');p.textContent='Whole-transcriptome discovery is currently species-specific. Choose one species or switch to candidate / panel genes.';out.append(p);return;}
  if(genome&&(!$('cluster').value||['sex','sample','positive','negative'].some(id=>$(id).value.trim()))){
   const p=document.createElement('p');p.textContent='Genome-wide discovery requires one complete annotated cell population. Select a cell population and clear sex, sample and detection filters, or switch to candidate / panel genes.';out.append(p);return;
@@ -418,6 +414,7 @@ function violinPlot(g,ids,groups,by,v){
  compactPlotTable(rows);
 }
 function syncSidebar(){
+ syncDiscoverySidebar();
  const single=['UMAP','Violin','Co-expression','Samples','Data'].includes(tab);
  $('expressionControls').hidden=!single&&tab!=='Dot plot';
  $('primaryControl').hidden=!single;
@@ -443,4 +440,4 @@ $('species').onchange=()=>{syncSpeciesPicker();load()};
 speciesSlider.oninput=()=>{const name=speciesNames[Number(speciesSlider.value)];speciesSlider.setAttribute('aria-valuetext',name==='harmonized'?'Compare':name[0].toUpperCase()+name.slice(1))};
 speciesSlider.onchange=()=>chooseSpecies(speciesNames[Number(speciesSlider.value)]);
 document.querySelectorAll('[data-species]').forEach(b=>b.onclick=()=>chooseSpecies(b.dataset.species));
-syncSpeciesPicker();$('panel').onchange=()=>{if($('panel').value&&data){applyPanel();if(tab==='Dot plot')render()}else if($('panelStatus'))$('panelStatus').textContent=''};$('dark').onchange=()=>{document.documentElement.style.colorScheme=$('dark').checked?'dark':'light';try{localStorage.setItem('vpviz-theme',$('dark').checked?'dark':'light')}catch{}render()};try{if(localStorage.getItem('vpviz-theme')==='light'){$('dark').checked=false;document.documentElement.style.colorScheme='light'}}catch{};for(const id of ['sex','sample']){const slider=$(id+'Slider');slider.oninput=()=>{const option=$(id).options[Number(slider.value)];$(id+'Value').textContent=option?.textContent||'All';slider.setAttribute('aria-valuetext',option?.textContent||'All')};slider.onchange=()=>{$(id).selectedIndex=Number(slider.value);syncFilterSliders();render()}};if($('clearFilters'))$('clearFilters').onclick=()=>{for(const id of ['cluster','sex','sample','positive','negative'])$(id).value='';syncFilterSliders();render()};for(const id of ['gene','second','cluster','sex','sample','positive','negative','overlayGenes'])$(id).onchange=()=>{syncFilterSliders();render()};$('multi').onchange=()=>{$('panel').value='';if($('panelStatus'))$('panelStatus').textContent='';render()};for(const id of ['gene','second','overlayGenes','positive','negative','multi']){$(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$(id).blur()}})}if($('gene'))$('gene').addEventListener('input',()=>suggestGenes($('gene').value));load();
+syncSpeciesPicker();$('panel').onchange=()=>{if($('panel').value&&data){applyPanel();if(tab==='Dot plot')render()}else if($('panelStatus'))$('panelStatus').textContent=''};$('dark').onchange=()=>{document.documentElement.style.colorScheme=$('dark').checked?'dark':'light';try{localStorage.setItem('vpviz-theme',$('dark').checked?'dark':'light')}catch{}render()};try{if(localStorage.getItem('vpviz-theme')==='light'){$('dark').checked=false;document.documentElement.style.colorScheme='light'}}catch{};for(const id of ['sex','sample']){const slider=$(id+'Slider');slider.oninput=()=>{const option=$(id).options[Number(slider.value)];$(id+'Value').textContent=option?.textContent||'All';slider.setAttribute('aria-valuetext',option?.textContent||'All')};slider.onchange=()=>{$(id).selectedIndex=Number(slider.value);syncFilterSliders();render()}};if($('clearFilters'))$('clearFilters').onclick=()=>{for(const id of ['cluster','sex','sample','positive','negative'])$(id).value='';syncFilterSliders();render()};for(const id of ['gene','second','cluster','sex','sample','positive','negative','overlayGenes'])$(id).onchange=()=>{syncFilterSliders();render()};$('multi').onchange=()=>{$('panel').value='';if($('panelStatus'))$('panelStatus').textContent='';render()};for(const id of ['gene','second','overlayGenes','positive','negative','multi']){$(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$(id).blur()}})}if($('gene'))$('gene').addEventListener('input',()=>suggestGenes($('gene').value));initDiscoveryControls();load();
