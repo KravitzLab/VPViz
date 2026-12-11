@@ -1,6 +1,29 @@
 # VPViz
-Static browser for the published ventral pallidum single-nucleus transcriptomics dataset (https://doi.org/10.1126/sciadv.adq6017).
 
-Data: https://doi.org/10.17632/fyz3cn8r32.3 (CC BY 4.0). No expression data bundled yet. Published-data compatibility remains unvalidated.
+[Launch VPViz](https://kravitzlab.github.io/VPViz/) — a static, browser-based explorer for the published ventral pallidum single-nucleus RNA-seq dataset.
 
-Enable GitHub Pages from main / root. Convert verified expression matrices and metadata with convert.R; see converter arguments. Serve locally with python -m http.server 8000.
+## Data
+
+Study: [Science Advances, doi:10.1126/sciadv.adq6017](https://doi.org/10.1126/sciadv.adq6017). Source files: [GEO GSE277465](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE277465) and [associated data deposit](https://doi.org/10.17632/fyz3cn8r32.3) (CC BY 4.0).
+
+| Species | Nuclei | Genes |
+| --- | ---: | ---: |
+| Mouse | 38,130 | 25,699 |
+| Macaque | 49,542 | 19,915 |
+| Baboon | 57,724 | 22,048 |
+
+## Using the browser
+
+Choose a species, cell population, primary gene and optional second gene. Filter by sex, sample/animal label, or combinations of detected and undetected genes. Explore UMAPs, dot plots, distributions, co-expression, and candidate-gene rankings. Use Reset filters to return to the full dataset. CSV downloads contain descriptive summaries.
+
+Expression values are log1p(counts per 10,000) computed from the deposited raw counts; detection means a nonzero deposited count, not proof of biological presence or absence. Original cell annotations are retained. UMAP coordinates are independently recomputed per species, not the published coordinates or a joint cross-species embedding.
+
+Find genes compares selected nuclei with a non-overlapping reference matching current sex and sample filters; optional cell-type matching narrows the reference. Genes used in detection filters are excluded from candidate rankings. Rankings are descriptive effects, not differential-expression significance tests. Nuclei are not independent biological replicates.
+
+## Reproduce and validate
+
+The [all-species workflow](.github/workflows/deploy-all.yml) downloads GEO files, runs `prepare_mouse.R` and `prepare_primate.R` with R/Matrix/jsonlite/irlba/uwot, and builds a static site. The converters round-trip verify every sparse gene vector against the original matrix and record QC and source checksums. The site is tested with Playwright in Chromium and Firefox before GitHub Pages deployment. Configure Pages to use GitHub Actions, not the repository root.
+
+For local development, place converted datasets under `site/data/<species>/`, copy `index.html` and `app.js` to `site/`, then run `python3 -m http.server 8000 --directory site`. A converted species folder containing index.json and genes/ may also be opened through the browser's Advanced local-data control. No analysis server is required.
+
+See [Actions](https://github.com/KravitzLab/VPViz/actions) for the latest verified build and deployment.
