@@ -53,6 +53,18 @@ const assert=require('node:assert/strict');
    await page.locator('#negative').fill('Drd2');
    await page.locator('#run').click();
    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('No nuclei selected'));
+   await page.getByRole('button',{name:'Reset filters'}).click();
+   await page.waitForFunction(()=>document.querySelector('#selectionSummary').textContent.includes('38,130 / 38,130'));
+   await page.getByRole('button',{name:'Find genes',exact:true}).click();
+   await page.waitForFunction(()=>document.querySelector('#output').textContent.includes('Select a cell population'));
+   await page.locator('#positive').fill('Drd2');
+   await page.locator('#run').click();
+   await page.waitForFunction(()=>document.querySelectorAll('#output tbody tr').length===3);
+   const ranked=await page.locator('#output tbody tr').evaluateAll(rs=>rs.map(r=>Array.from(r.cells,c=>c.textContent)));
+   assert(ranked.every(r=>r[0]!=='Drd2'&&Number(r[1])===4292&&Number(r[2])===33838));
+   assert(ranked.every((r,i)=>i===0||Number(r[5])<=Number(ranked[i-1][5])));
+   const gad=ranked.find(r=>r[0]==='Gad2');
+   assert.equal(Math.round(Number(gad[1])*Number(gad[3])/100+Number(gad[2])*Number(gad[4])/100),17616);
    assert.deepEqual(errors,[]);
    console.log(engine.name()+': mouse UMAP, Drd2 detection, cluster filter, dot plot, co-expression, CSV and dark mode passed');
   }finally{await browser.close()}
