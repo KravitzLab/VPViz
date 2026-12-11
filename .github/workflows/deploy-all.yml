@@ -5,6 +5,7 @@ on:
     paths: ['.github/workflows/deploy-all.yml', 'app.js', 'index.html', 'tests/**', 'prepare_mouse.R', 'prepare_primate.R', 'tools/prepare_discovery.py']
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 concurrency:
@@ -22,8 +23,38 @@ jobs:
       SPECIES: ${{ matrix.species }}
     steps:
       - uses: actions/checkout@v4
-      - name: Download original GEO data
+        with:
+          fetch-depth: 0
+      # UI-only pushes reuse the exact data pipeline output. Manual dispatch
+      # intentionally rebuilds from GEO. Bump v1 if the source or format changes.
+      - name: Restore verified converted data
+        id: converted
+        if: github.event_name != 'workflow_dispatch'
+        uses: actions/cache/restore@v4
+        with:
+          path: data/${{ matrix.species }}
+          key: vpviz-GSE277465-v1-${{ matrix.species }}-${{ hashFiles('prepare_mouse.R', 'prepare_primate.R', 'tools/prepare_discovery.py') }}
+      - name: Check compatibility with verified genome-wide build
+        id: seed
+        if: github.event_name != 'workflow_dispatch' && steps.converted.outputs.cache-hit != 'true'
         run: |
+          if git diff --quiet ebb41fa07f50a5ceaabddc48041d412198957eae HEAD -- prepare_mouse.R prepare_primate.R tools/prepare_discovery.py; then
+            echo "compatible=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Reuse verified dataset artifact
+        id: previous
+        if: steps.seed.outputs.compatible == 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: dataset-${{ matrix.species }}
+          path: data/
+          run-id: 48786609641
+          github-token: ${{ github.token }}
+      - name: Download original GEO data
+        if: steps.converted.outputs.cache-hit != 'true' && steps.previous.outcome != 'success'
+        run: |
+          rm -rf "data/$SPECIES"
           base=https://ftp.ncbi.nlm.nih.gov/geo/series/GSE277nnn/GSE277465/suppl
           curl -fL --retry 3 "$base/GSE277465_${SPECIES}_gene_matrix.rds.gz" -o "$SPECIES.rds.gz"
           curl -fL --retry 3 "$base/GSE277465_${SPECIES}_metadata.csv.gz" -o "$SPECIES.csv.gz"
@@ -35,20 +66,36 @@ jobs:
             gzip -dc mouse.rds.gz > mouse.inner.rds
           fi
       - name: Install R dependencies
+        if: steps.converted.outputs.cache-hit != 'true' && steps.previous.outcome != 'success'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends r-base r-cran-matrix r-cran-jsonlite r-cran-irlba r-cran-uwot python3-numpy
       - name: Convert and verify
+        if: steps.converted.outputs.cache-hit != 'true' && steps.previous.outcome != 'success'
         run: |
           if [ "$SPECIES" = mouse ]; then Rscript prepare_mouse.R; else Rscript prepare_primate.R "$SPECIES"; fi
           cp source.sha256 "data/$SPECIES/source.sha256"
           test -s "data/$SPECIES/index.json"
           test -s "data/$SPECIES/qc.json"
       - name: Build and verify genome-wide summaries
+        if: steps.converted.outputs.cache-hit != 'true' && steps.previous.outcome != 'success'
         run: |
           /usr/bin/python3 tools/prepare_discovery.py --selftest
           /usr/bin/python3 tools/prepare_discovery.py "data/$SPECIES"
           test -s "data/$SPECIES/discovery/index.json"
+      - name: Check required converted files
+        run: |
+          test -s "data/$SPECIES/index.json"
+          test -s "data/$SPECIES/qc.json"
+          test -s "data/$SPECIES/discovery/index.json"
+          test -s "data/$SPECIES/source.sha256"
+      - name: Save verified converted data for future UI updates
+        if: github.event_name != 'workflow_dispatch' && steps.converted.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: data/${{ matrix.species }}
+          key: vpviz-GSE277465-v1-${{ matrix.species }}-${{ hashFiles('prepare_mouse.R', 'prepare_primate.R', 'tools/prepare_discovery.py') }}
       - uses: actions/upload-artifact@v4
         with:
           name: dataset-${{ matrix.species }}
