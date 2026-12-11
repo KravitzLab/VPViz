@@ -22,7 +22,7 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
     await page.waitForFunction(({species,n})=>document.querySelector('#status').textContent.startsWith(species+' · '+n.toLocaleString()+' nuclei')&&document.querySelectorAll('#output canvas').length===2,{species,n:expected[species]},{timeout:60000});
     const gene=d.genes.find(g=>g.toLowerCase()==='drd2')||d.genes[0];
     await page.locator('#gene').fill(gene);
-    await page.locator('#run').click();
+    await page.locator('#gene').press('Tab');
     await page.waitForFunction(g=>document.querySelectorAll('#output h3')[1]?.textContent.startsWith(g+' ·'),gene);
     console.log(engine.name(),species,d.cells.length,d.genes.length,'passed');
    }
