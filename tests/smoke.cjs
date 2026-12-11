@@ -17,6 +17,24 @@ const fs=require('node:fs'),zlib=require('node:zlib');
    assert(!((await page.locator('#status').innerText()).includes('log1p')));
    assert.equal(await page.locator('#dark').isChecked(),true);
    assert.equal(await page.locator('html').evaluate(e=>getComputedStyle(e).colorScheme),'dark');
+   assert.equal(await page.locator('.gene-legend .scale').count(),1);
+   assert(await page.locator('#output').evaluate(e=>e.scrollWidth<=e.clientWidth+1),'UMAP should not scroll horizontally');
+   await page.locator('#overlayGenes').fill('Gad2,Drd1');
+   await page.locator('#run').click();
+   await page.waitForFunction(()=>document.querySelectorAll('.gene-legend [data-mask]').length===8);
+   const d0=JSON.parse(fs.readFileSync('site/data/mouse/index.json'));
+   const masks=new Uint8Array(d0.cells.length);
+   for(const [j,g] of ['Drd2','Gad2','Drd1'].entries()){
+    const buf=zlib.gunzipSync(fs.readFileSync('site/data/mouse/genes/'+d0.genes.indexOf(g)+'.bin.gz'));
+    for(let k=0;k<buf.length/4;k++)masks[buf.readUInt16LE(k*2)]|=1<<j;
+   }
+   const expectMasks=Array(8).fill(0);for(const m of masks)expectMasks[m]++;
+   const actualMasks=await page.locator('.gene-legend [data-mask]').evaluateAll(els=>els.map(e=>Number(e.dataset.count)));
+   assert.deepEqual(actualMasks,expectMasks);
+   await page.locator('#overlayGenes').fill('');
+   await page.locator('#run').click();
+   await page.waitForFunction(()=>!!document.querySelector('.gene-legend .scale'));
+   assert(await page.locator('#output').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
    const plot=page.locator('#output canvas').first();
    const imageBefore=await plot.evaluate(c=>c.toDataURL());
    await plot.hover();
