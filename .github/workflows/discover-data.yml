@@ -1,0 +1,38 @@
+name: Discover published VP data
+on:
+  push:
+    paths:
+      - '.github/workflows/discover-data.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Discover version 3 files and folders
+        shell: python
+        run: |
+          import json, urllib.request
+          from pathlib import Path
+          base = 'https://api.mendeley.com/datasets/fyz3cn8r32'
+          def get(url):
+              req = urllib.request.Request(url, headers={'Accept':'application/json','User-Agent':'VPViz/0.2'})
+              with urllib.request.urlopen(req, timeout=45) as r:
+                  return json.load(r)
+          results = {}
+          for url in [base+'/versions/3', 'https://data.mendeley.com/public-api/datasets/fyz3cn8r32/files?version=3', 'https://data.mendeley.com/public-api/datasets/fyz3cn8r32/folders?version=3']:
+              try:
+                  results[url] = get(url)
+              except Exception as e:
+                  results[url] = {'error':str(e)}
+          print(json.dumps(results,indent=2))
+          Path('dataset-inventory.json').write_text(json.dumps(results,indent=2))
+          if all(isinstance(v,dict) and 'error' in v for v in results.values()):
+              raise RuntimeError('All discovery endpoints failed')
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dataset-inventory
+          path: dataset-inventory.json
