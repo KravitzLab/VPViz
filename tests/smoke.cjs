@@ -1,6 +1,7 @@
 const {chromium,firefox}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),zlib=require('node:zlib');
+const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
 (async()=>{
  for(const engine of [chromium,firefox]){
   const browser=await engine.launch({headless:true});
@@ -22,10 +23,10 @@ const fs=require('node:fs'),zlib=require('node:zlib');
    await page.locator('#overlayGenes').fill('Gad2,Drd1');
    await page.locator('#run').click();
    await page.waitForFunction(()=>document.querySelectorAll('.gene-legend [data-mask]').length===8);
-   const d0=JSON.parse(fs.readFileSync('site/data/mouse/index.json'));
+   const d0=JSON.parse(fs.readFileSync(dataRoot+'mouse/index.json'));
    const masks=new Uint8Array(d0.cells.length);
    for(const [j,g] of ['Drd2','Gad2','Drd1'].entries()){
-    const buf=zlib.gunzipSync(fs.readFileSync('site/data/mouse/genes/'+d0.genes.indexOf(g)+'.bin.gz'));
+    const buf=zlib.gunzipSync(fs.readFileSync(dataRoot+'mouse/genes/'+d0.genes.indexOf(g)+'.bin.gz'));
     for(let k=0;k<buf.length/4;k++)masks[buf.readUInt16LE(k*2)]|=1<<j;
    }
    const expectMasks=Array(8).fill(0);for(const m of masks)expectMasks[m]++;
@@ -108,8 +109,8 @@ const fs=require('node:fs'),zlib=require('node:zlib');
    await page.getByRole('button',{name:'Reset filters'}).click();
    await page.locator('#gene').fill('Drd2');
    await page.getByRole('button',{name:'Samples',exact:true}).click();
-   const d=JSON.parse(fs.readFileSync('site/data/mouse/index.json'));
-   const raw=zlib.gunzipSync(fs.readFileSync('site/data/mouse/genes/'+d.genes.indexOf('Drd2')+'.bin.gz'));
+   const d=JSON.parse(fs.readFileSync(dataRoot+'mouse/index.json'));
+   const raw=zlib.gunzipSync(fs.readFileSync(dataRoot+'mouse/genes/'+d.genes.indexOf('Drd2')+'.bin.gz'));
    const expression=new Float64Array(d.cells.length);
    for(let k=0;k<raw.length/4;k++){const i=raw.readUInt16LE(2*k),count=raw.readUInt16LE(raw.length/2+2*k);expression[i]=Math.log1p(10000*count/d.totals[i])}
    const expected=new Map();

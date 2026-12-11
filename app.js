@@ -1,7 +1,9 @@
 'use strict';
 const $=id=>document.getElementById(id),out=$('output'),status=$('status');let data=null,local=null,cache=new Map(),tab='UMAP',epoch=0,loadEpoch=0;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function json(path){if(local){const f=local.get(path);if(!f)throw Error('Missing local file: '+path);return JSON.parse(await f.text())}const r=await fetch('data/'+$('species').value+'/'+path);if(!r.ok)throw Error('Published dataset not installed yet. Choose a converted local folder or see the source repository.');return r.json()}
+const dataBase=document.querySelector('meta[name="vpviz-data-root"]')?.content||'data/';
+const dataURL=(species,path)=>dataBase+species+'/'+path;
+async function json(path){if(local){const f=local.get(path);if(!f)throw Error('Missing local file: '+path);return JSON.parse(await f.text())}const r=await fetch(dataURL($('species').value,path));if(!r.ok)throw Error('Published dataset not installed yet. Choose a converted local folder or see the source repository.');return r.json()}
 function resolve(g){return data.genes.find(x=>x===g)||data.genes.find(x=>x.toLowerCase()===g.trim().toLowerCase())}
 function applyPanel(){
  const box=$('panelStatus'),selection=$('panel').value;
@@ -15,7 +17,7 @@ const sourceSpecies=['mouse','macaque','baboon'];
 async function loadCombined(){
  if(local)throw Error('Harmonized requires the published datasets.');
  const parts=await Promise.all(sourceSpecies.map(async species=>{
-  const r=await fetch('data/'+species+'/index.json');if(!r.ok)throw Error('Dataset unavailable: '+species);
+  const r=await fetch(dataURL(species,'index.json'));if(!r.ok)throw Error('Dataset unavailable: '+species);
   const d=await r.json();if(d.species!==species||d.encoding!=='u16-gzip'||!Array.isArray(d.cells)||!Array.isArray(d.genes)||!Array.isArray(d.totals)||d.totals.length!==d.cells.length)throw Error('Invalid source dataset: '+species);
   const lookup=new Map();d.genes.forEach((g,i)=>{const key=g.toUpperCase();lookup.set(key,lookup.has(key)?-1:i)});
   return {species,d,lookup};
@@ -35,7 +37,7 @@ async function loadCombined(){
 async function decodeGene(d,idx,species){
  const path='genes/'+idx+'.bin.gz';
  let buf;
- if(species){const r=await fetch('data/'+species+'/'+path);if(!r.ok)throw Error('Gene unavailable in '+species);buf=await r.arrayBuffer()}else buf=await binary(path);
+ if(species){const r=await fetch(dataURL(species,path));if(!r.ok)throw Error('Gene unavailable in '+species);buf=await r.arrayBuffer()}else buf=await binary(path);
  const bytes=await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
  if(bytes.byteLength%4)throw Error('Invalid binary gene file');
  const view=new DataView(bytes),n=bytes.byteLength/4,a=new Float64Array(d.cells.length);let last=-1;
@@ -43,7 +45,7 @@ async function decodeGene(d,idx,species){
  return a;
 }
 async function load(){const seq=++loadEpoch;++epoch;data=null;cache=new Map();out.innerHTML='';status.textContent='Loading dataset…';if($('selectionSummary'))$('selectionSummary').textContent='Loading dataset…';try{const d=$('species').value==='harmonized'?await loadCombined():await json('index.json');if(seq!==loadEpoch)return;if(!Array.isArray(d.cells)||!d.cells.length||!Array.isArray(d.genes)||!d.genes.length||new Set(d.genes).size!==d.genes.length||new Set(d.cells.map(c=>c.id)).size!==d.cells.length||d.cells.some(c=>!Number.isFinite(c.x)||!Number.isFinite(c.y)||typeof c.cluster!=='string'))throw Error('Invalid dataset index');data=d;$('genes').innerHTML=d.genes.map(g=>'<option value="'+esc(g)+'">').join('');$('cluster').innerHTML='<option value="">All</option>'+[...new Set(d.cells.map(c=>c.cluster))].sort().map(g=>'<option>'+esc(g)+'</option>').join('');for(const field of ['sex','sample']){const options=[...new Set(d.cells.map(c=>String(c[field]??'')).filter(Boolean))].sort();$(field).innerHTML='<option value="">All</option>'+options.map(v=>'<option>'+esc(v)+'</option>').join('')} $('positive').value='';$('negative').value='';$('overlayGenes').value='';for(const id of ['gene','second'])if(!resolve($(id).value))$(id).value=d.genes[id==='gene'?0:Math.min(1,d.genes.length-1)];if($('panel').value)applyPanel();await render()}catch(e){if(seq===loadEpoch)status.textContent=e.message}}
-async function binary(path){if(local){const f=local.get(path);if(!f)throw Error('Missing local file: '+path);return f.arrayBuffer()}const r=await fetch('data/'+$('species').value+'/'+path);if(!r.ok)throw Error('Gene file unavailable: '+path);return r.arrayBuffer()}
+async function binary(path){if(local){const f=local.get(path);if(!f)throw Error('Missing local file: '+path);return f.arrayBuffer()}const r=await fetch(dataURL($('species').value,path));if(!r.ok)throw Error('Gene file unavailable: '+path);return r.arrayBuffer()}
 async function values(g){if(!g)throw Error('Gene not found');const d=data,store=cache;if(store.has(g))return store.get(g);if(d.encoding==='combined'||d.encoding==='u16-gzip'){let a;if(d.encoding==='combined'){a=new Float64Array(d.cells.length);const vectors=await Promise.all(d.parts.map(p=>decodeGene(p.d,p.lookup.get(g.toUpperCase()),p.species)));d.parts.forEach((p,i)=>a.set(vectors[i],p.offset))}else a=await decodeGene(d,d.genes.indexOf(g));if(store.size>=20)store.delete(store.keys().next().value);store.set(g,a);return a}const v=await json('genes/'+d.genes.indexOf(g)+'.json');if(!Array.isArray(v.i)||!Array.isArray(v.v)||v.i.length!==v.v.length||new Set(v.i).size!==v.i.length)throw Error('Invalid gene data');const a=new Float64Array(d.cells.length);v.i.forEach((i,j)=>{if(!Number.isInteger(i)||i<0||i>=a.length||!Number.isFinite(v.v[j]))throw Error('Invalid gene entry');a[i]=v.v[j]});if(store.size>=20)store.delete(store.keys().next().value);store.set(g,a);return a}
 function summarize(ids,v){let sum=0,pos=0;for(const i of ids){sum+=v[i];pos+=v[i]>0}return {n:ids.length,mean:sum/ids.length,pct:100*pos/ids.length}}
 function canvas(title,details=''){const box=document.createElement('div'),h=document.createElement('h3');h.className='plot-title';h.textContent=title;if(details){h.title=details;h.tabIndex=0;h.setAttribute('aria-description',details);h.classList.add('has-details')}box.append(h);const c=document.createElement('canvas');c.width=700;c.height=500;box.append(c);out.append(box);return c}

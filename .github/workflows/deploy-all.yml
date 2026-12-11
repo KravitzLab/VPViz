@@ -1,15 +1,13 @@
-name: Build and deploy all species
+name: Full scientific validation (no UI publication)
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/deploy-all.yml', 'app.js', 'index.html', 'tests/**', 'prepare_mouse.R', 'prepare_primate.R', 'tools/prepare_discovery.py']
+    paths: ['prepare_mouse.R', 'prepare_primate.R', 'tools/prepare_discovery.py']
 permissions:
   contents: read
   actions: read
-  pages: write
-  id-token: write
 concurrency:
-  group: vpviz-pages
+  group: vpviz-full-validation
   cancel-in-progress: false
 jobs:
   build:
@@ -126,15 +124,3 @@ jobs:
           python3 -m http.server 8000 --directory site > /tmp/vpviz-http.log 2>&1 &
           node tests/smoke.cjs
           node tests/species.cjs
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-  deploy:
-    needs: test
-    runs-on: ubuntu-24.04
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/deploy-pages@v4
-        id: deployment

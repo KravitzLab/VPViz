@@ -1,6 +1,7 @@
 const {chromium,firefox}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),zlib=require('node:zlib');
+const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
 const expected={mouse:38130,macaque:49542,baboon:57724};
 (async()=>{
  for(const engine of [chromium,firefox]){
@@ -10,8 +11,8 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto('http://127.0.0.1:8000/');
    for(const species of ['mouse','macaque','baboon','mouse']){
-    const d=JSON.parse(fs.readFileSync('site/data/'+species+'/index.json'));
-    const qc=JSON.parse(fs.readFileSync('site/data/'+species+'/qc.json'));
+    const d=JSON.parse(fs.readFileSync(dataRoot+''+species+'/index.json'));
+    const qc=JSON.parse(fs.readFileSync(dataRoot+''+species+'/qc.json'));
     assert.equal(d.cells.length,expected[species]);
     assert.equal(qc.genes_roundtrip_verified,d.genes.length);
     await page.locator('button[data-species="'+species+'"]').click();
@@ -42,9 +43,9 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
    await page.waitForFunction(()=>document.querySelector('#output tbody tr')?.cells[1].textContent==='Drd2'&&document.querySelectorAll('#output canvas').length===0);
    const combined=await page.locator('#output tbody tr').evaluateAll(rs=>rs.map(r=>Array.from(r.cells,c=>c.textContent)));
    for(const species of Object.keys(expected)){
-    const d=JSON.parse(fs.readFileSync('site/data/'+species+'/index.json'));
+    const d=JSON.parse(fs.readFileSync(dataRoot+''+species+'/index.json'));
     const j=d.genes.findIndex(g=>g.toLowerCase()==='drd2');assert(j>=0);
-    const raw=zlib.gunzipSync(fs.readFileSync('site/data/'+species+'/genes/'+j+'.bin.gz'));
+    const raw=zlib.gunzipSync(fs.readFileSync(dataRoot+''+species+'/genes/'+j+'.bin.gz'));
     const rows=combined.filter(r=>r[0].startsWith(species+' · '));
     assert.equal(rows.reduce((s,r)=>s+Number(r[2]),0),expected[species]);
     assert.equal(Math.round(rows.reduce((s,r)=>s+Number(r[2])*Number(r[4])/100,0)),raw.length/4);

@@ -1,0 +1,51 @@
+name: Deploy lightweight VPViz interface
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/deploy-ui.yml', 'app.js', 'index.html', 'tests/**', 'tools/remote_data.py']
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: vpviz-pages
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify independent data host before publishing
+        run: python3 tools/remote_data.py --wait
+      - name: Assemble lightweight interface
+        run: |
+          mkdir -p site
+          cp index.html app.js site/
+          sed -i 's|name="vpviz-data-root" content="data/"|name="vpviz-data-root" content="/VPViz-data/data/"|' site/index.html
+          grep -q 'name="vpviz-data-root" content="/VPViz-data/data/"' site/index.html
+          node --check app.js
+          test "$(du -sb site | cut -f1)" -lt 1000000
+      - name: Install browsers
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium firefox
+      - name: Test production data routing and analysis
+        env:
+          VPVIZ_TEST_DATA: test-data
+        run: |
+          python3 tools/remote_data.py --serve > /tmp/vpviz-http.log 2>&1 &
+          node tests/smoke.cjs
+          node tests/species.cjs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: test
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
