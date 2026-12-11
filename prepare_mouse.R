@@ -6,7 +6,7 @@ m <- readRDS('mouse.inner.rds')
 d <- read.csv('mouse.csv.gz',check.names=FALSE,stringsAsFactors=FALSE)
 stopifnot(inherits(m,'dgCMatrix'),identical(dim(m),c(25699L,38130L)),!anyDuplicated(colnames(m)),!anyDuplicated(rownames(m)),!anyDuplicated(d$V1),setequal(d$V1,colnames(m)),all(is.finite(m@x)),all(m@x>=0),all(m@x==floor(m@x)))
 d <- d[match(colnames(m),d$V1),]
-stopifnot(sum(d$Class=='Neuronal')==24870,length(unique(d$celltype))==8,length(unique(d$neuronal_subtype[d$Class=='Neuronal']))==20)
+stopifnot(identical(as.character(d$V1),colnames(m)),length(m@x)==76346553L,all(m@x>0),sum(d$Class=='Neuronal')==24870,length(unique(d$celltype))==8,length(unique(d$neuronal_subtype[d$Class=='Neuronal']))==20)
 cluster <- ifelse(d$Class=='Neuronal',d$neuronal_subtype,d$celltype)
 stopifnot(!anyNA(cluster),all(nzchar(cluster)))
 # Library-size normalization uses total counts in the deposited matrix.
@@ -20,22 +20,46 @@ features <- head(order(variance,decreasing=TRUE),2000)
 set.seed(42)
 pc <- irlba::prcomp_irlba(t(norm[features,]),n=30,center=TRUE,scale.=FALSE)$x
 xy <- uwot::umap(pc,n_neighbors=30,min_dist=0.3,n_threads=2,n_sgd_threads=1,verbose=TRUE)
-stopifnot(all(is.finite(xy)))
+stopifnot(identical(dim(xy),c(ncol(m),2L)),all(is.finite(xy)))
+rm(norm,pc,variance,mu); gc()
 out <- 'data/mouse'; dir.create(file.path(out,'genes'),recursive=TRUE,showWarnings=FALSE)
 cells <- data.frame(id=colnames(m),cluster=cluster,x=round(xy[,1],5),y=round(xy[,2],5),celltype=d$celltype,neuronal_celltype=d$neuronal_celltype,sex=d$sex,sample=d$samples)
 # Transpose once for efficient extraction; encode each cell index and raw count as uint16.
 # Mouse has fewer than 65536 nuclei and maximum count is below 65536.
 stopifnot(ncol(m)<=65536,max(m@x)<=65535)
 g <- as(t(m),'CsparseMatrix')
+stopifnot(identical(rownames(g),colnames(m)),identical(colnames(g),rownames(m)))
+encoded_nz <- 0; encoded_total <- 0
 for(j in seq_len(ncol(g))) {
   start <- g@p[j]+1L; end <- g@p[j+1L]
   idx <- if(start<=end) seq.int(start,end) else integer()
-  con <- gzfile(file.path(out,'genes',paste0(j-1L,'.bin.gz')),'wb',compression=6)
+  dest <- file.path(out,'genes',paste0(j-1L,'.bin.gz'))
+  con <- gzfile(dest,'wb',compression=6)
   writeBin(as.integer(g@i[idx]),con,size=2,endian='little')
   writeBin(as.integer(g@x[idx]),con,size=2,endian='little')
   close(con)
+  # Verify every output against its source sparse vector, including empty genes.
+  con <- gzfile(dest,'rb')
+  i <- readBin(con,integer(),n=length(idx),size=2,signed=FALSE,endian='little')
+  x <- readBin(con,integer(),n=length(idx),size=2,signed=FALSE,endian='little')
+  extra <- readBin(con,'raw',n=1L)
+  close(con)
+  stopifnot(identical(i,g@i[idx]),identical(x,as.integer(g@x[idx])),length(extra)==0L)
+  encoded_nz <- encoded_nz + length(idx); encoded_total <- encoded_total + sum(x)
+  if(j %% 2500L==0L) cat('Round-trip verified',j,'genes\n')
 }
-write_json(list(species='mouse',units='log1p(counts per 10,000); positive = detected raw count',encoding='u16-gzip',embedding='Recomputed UMAP (not published coordinates)',source='GSE277465',totals=I(as.numeric(tot)),genes=I(rownames(m)),cells=cells),file.path(out,'index.json'),auto_unbox=TRUE,dataframe='rows',digits=NA)
+stopifnot(encoded_nz==length(m@x),encoded_total==sum(tot))
+qc <- list(nuclei=ncol(m),genes=nrow(m),neuronal_nuclei=sum(d$Class=='Neuronal'),
+  major_celltypes=length(unique(d$celltype)),neuronal_subtypes=length(unique(d$neuronal_subtype[d$Class=='Neuronal'])),
+  nonzero_entries=encoded_nz,total_umi=encoded_total,mean_detected_genes=mean(diff(m@p)),
+  source_metadata_mean_detected_genes=mean(d$nFeature_RNA),
+  metadata_count_mismatches=sum(tot!=d$nCount_RNA,na.rm=TRUE),
+  metadata_feature_mismatches=sum(diff(m@p)!=d$nFeature_RNA,na.rm=TRUE),
+  genes_roundtrip_verified=ncol(g),cluster_sizes=as.list(table(cluster)))
+write_json(qc,file.path(out,'qc.json'),auto_unbox=TRUE,pretty=TRUE,digits=NA)
+cat('All',ncol(g),'gene files round-trip verified; nonzero entries:',encoded_nz,'total UMIs:',encoded_total,'\n')
+print(qc)
+write_json(list(species='mouse',units='log1p(counts per 10,000); positive = detected raw count',encoding='u16-gzip',embedding='Recomputed UMAP (not published coordinates): log1p(CP10K), top 2,000 variable genes, 30 centered PCs, 30 neighbors, min_dist 0.3, seed 42',source='GSE277465',totals=I(as.numeric(tot)),genes=I(rownames(m)),cells=cells),file.path(out,'index.json'),auto_unbox=TRUE,dataframe='rows',digits=NA)
 # Round-trip selected genes against source counts.
 for(symbol in c('Drd1','Drd2','Gad2','Slc17a6')) {
  j<-match(symbol,rownames(m)); stopifnot(!is.na(j))
