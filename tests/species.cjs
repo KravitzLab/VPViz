@@ -34,7 +34,7 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
    await page.getByRole('button',{name:'Harmonized',exact:true}).click();
    await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('harmonized · 145,396 nuclei')&&document.querySelectorAll('#output canvas').length===6,{},{timeout:60000});
    assert.equal(await page.locator('#speciesSlider').inputValue(),'3');
-   assert.match(await page.locator('.combined-note').innerText(),/no joint embedding/);
+   assert.match(await page.locator('.combined-note').getAttribute('title'),/no joint embedding/);
    assert.equal(await page.locator('#folder').isDisabled(),true);
    assert.match(await page.locator('link[rel=icon]').getAttribute('href'),/^data:image\/svg\+xml,/);
    await page.locator('#gene').fill('Drd2');
