@@ -41,6 +41,7 @@ jobs:
           python3 tools/remote_data.py --serve > /tmp/vpviz-http.log 2>&1 &
           node tests/smoke.cjs
           node tests/species.cjs
+          node tests/human.cjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

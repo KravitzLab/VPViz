@@ -11,7 +11,7 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto('http://127.0.0.1:8000/');
    assert(await page.locator('#study-yang').isChecked());
-   assert(await page.locator('#study-hmba').isDisabled());
+   assert(!(await page.locator('#study-hmba').isChecked()));
    assert(!(await page.locator('[data-species="human"]').isVisible()));
    for(const species of ['mouse','macaque','baboon','mouse']){
     const d=JSON.parse(fs.readFileSync(dataRoot+''+species+'/index.json'));

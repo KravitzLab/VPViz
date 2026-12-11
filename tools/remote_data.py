@@ -36,7 +36,12 @@ def verify():
     v = json.loads(download('version.json', refresh=True))
     assert v['schema'] == 1 and v['source'] == 'GSE277465' and v['pipeline_commit'] == PIN
     assert set(v['species']) == set(EXPECTED) and v['nuclei'] == 145396
-    for sp, (n, g) in EXPECTED.items():
+    expected = dict(EXPECTED)
+    if v.get('human', {}).get('verified') is True:
+        assert v['human']['region'] == 'VeP' and v['human']['study'] == 'HMBA'
+        assert v['human']['nuclei'] == 25455 and v['human']['genes'] == 16630
+        expected['human'] = (25455, 16630)
+    for sp, (n, g) in expected.items():
         d = json.loads(download(sp+'/index.json', refresh=True))
         qc = json.loads(download(sp+'/qc.json', refresh=True))
         assert d['species'] == sp and d['encoding'] == 'u16-gzip'

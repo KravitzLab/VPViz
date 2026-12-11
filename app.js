@@ -146,7 +146,8 @@ async function findGenes(d,selected,seq){
  const major=new Set(selected.map(i=>majorKey(d.cells[i])));
  const neuronal=new Set(selected.map(i=>neuronalKey(d.cells[i])));
  const matchesReference=c=>refMode==='remaining'||(refMode==='celltype'?major.has(majorKey(c)):neuronal.has(neuronalKey(c)));
- const reference=d.cells.map((_,i)=>i).filter(i=>!chosen.has(i)&&matchesReference(d.cells[i])&&(!$('sex').value||String(d.cells[i].sex)===$('sex').value)&&(!$('sample').value||String(d.cells[i].sample)===$('sample').value));
+ const selectedStudies=new Set(selected.map(i=>d.cells[i].study||'Yang/Fang'));
+ const reference=d.cells.map((_,i)=>i).filter(i=>!chosen.has(i)&&selectedStudies.has(d.cells[i].study||'Yang/Fang')&&matchesReference(d.cells[i])&&(!$('sex').value||String(d.cells[i].sex)===$('sex').value)&&(!$('sample').value||String(d.cells[i].sample)===$('sample').value));
  if(!reference.length){const p=document.createElement('p');p.textContent='Select a cell population or apply gene detection filters to define a population smaller than the reference.';out.append(p);return}
  let rows=[];
  if(genome){
@@ -434,7 +435,7 @@ function refreshStudies(){
  speciesNames=[...sourceSpecies,...(sourceSpecies.length>1?['harmonized']:[])];
  speciesSlider.max=String(speciesNames.length-1);speciesSlider.disabled=speciesNames.length===1;
  document.querySelector('.species-stops').style.setProperty('--species-columns',speciesNames.length);
- document.querySelectorAll('[data-species]').forEach(button=>button.hidden=!speciesNames.includes(button.dataset.species));
+ document.querySelectorAll('.species-stops button[data-species]').forEach(button=>button.hidden=!speciesNames.includes(button.dataset.species));
  if(!speciesNames.includes($('species').value))$('species').value=speciesNames[0];
  syncSpeciesPicker();
 }
@@ -454,7 +455,7 @@ function syncSpeciesPicker(){
  speciesSlider.value=String(i<0?0:i);
  const name=speciesNames[Number(speciesSlider.value)];
  speciesSlider.setAttribute('aria-valuetext',name==='harmonized'?'Compare':name[0].toUpperCase()+name.slice(1));
- document.querySelectorAll('[data-species]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.species===name)));
+ document.querySelectorAll('.species-stops button[data-species]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.species===name)));
 }
 function chooseSpecies(name){
  if(!speciesNames.includes(name))return;
@@ -464,5 +465,5 @@ function chooseSpecies(name){
 $('species').onchange=()=>{syncSpeciesPicker();load()};
 speciesSlider.oninput=()=>{const name=speciesNames[Number(speciesSlider.value)];speciesSlider.setAttribute('aria-valuetext',name==='harmonized'?'Compare':name[0].toUpperCase()+name.slice(1))};
 speciesSlider.onchange=()=>chooseSpecies(speciesNames[Number(speciesSlider.value)]);
-document.querySelectorAll('[data-species]').forEach(b=>b.onclick=()=>chooseSpecies(b.dataset.species));
+document.querySelectorAll('.species-stops button[data-species]').forEach(b=>b.onclick=()=>chooseSpecies(b.dataset.species));
 syncSpeciesPicker();$('panel').onchange=()=>{if($('panel').value&&data){applyPanel();if(tab==='Dot plot')render()}else if($('panelStatus'))$('panelStatus').textContent=''};$('dark').onchange=()=>{document.documentElement.style.colorScheme=$('dark').checked?'dark':'light';try{localStorage.setItem('vpviz-theme',$('dark').checked?'dark':'light')}catch{}render()};try{if(localStorage.getItem('vpviz-theme')==='light'){$('dark').checked=false;document.documentElement.style.colorScheme='light'}}catch{};for(const id of ['sex','sample']){const slider=$(id+'Slider');slider.oninput=()=>{const option=$(id).options[Number(slider.value)];$(id+'Value').textContent=option?.textContent||'All';slider.setAttribute('aria-valuetext',option?.textContent||'All')};slider.onchange=()=>{$(id).selectedIndex=Number(slider.value);syncFilterSliders();render()}};if($('clearFilters'))$('clearFilters').onclick=()=>{for(const id of ['cluster','sex','sample','positive','negative'])$(id).value='';syncFilterSliders();render()};for(const id of ['gene','second','cluster','sex','sample','positive','negative','overlayGenes'])$(id).onchange=()=>{syncFilterSliders();render()};$('multi').onchange=()=>{$('panel').value='';if($('panelStatus'))$('panelStatus').textContent='';render()};for(const id of ['gene','second','overlayGenes','positive','negative','multi']){$(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$(id).blur()}})}if($('gene'))$('gene').addEventListener('input',()=>suggestGenes($('gene').value));initDiscoveryControls();$('study-yang').onchange=studyChanged;$('study-hmba').onchange=studyChanged;refreshStudies();load();checkHumanAvailability();

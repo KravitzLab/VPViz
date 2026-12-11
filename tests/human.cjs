@@ -1,0 +1,56 @@
+const {chromium,firefox}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),zlib=require('node:zlib');
+const root=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
+(async()=>{
+ const version=JSON.parse(fs.readFileSync(root+'version.json'));
+ if(!version.human?.verified){assert(!process.env.VPVIZ_REQUIRE_HUMAN,'Verified human release is required');console.log('Human release not published; skipping human integration tests');return}
+ for(const engine of [chromium,firefox]){
+  const browser=await engine.launch();
+  try{
+   const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+   await page.goto('http://127.0.0.1:8000/');
+   await page.waitForFunction(()=>!document.querySelector('#study-hmba').disabled);
+   assert(await page.locator('#study-yang').isChecked());
+   assert(!(await page.locator('#study-hmba').isChecked()));
+   await page.locator('#study-hmba').check();
+   await page.getByRole('button',{name:'Human',exact:true}).click();
+   await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('human · 25,455 nuclei')&&document.querySelectorAll('#output canvas').length===2,{},{timeout:60000});
+   const d=JSON.parse(fs.readFileSync(root+'human/index.json'));assert.equal(d.cells.length,25455);assert.equal(d.genes.length,16630);assert.equal(new Set(d.cells.map(c=>c.sample)).size,5);assert(d.cells.every(c=>c.region==='VeP'&&c.study==='HMBA'));
+   const gene=d.genes.find(g=>g.toLowerCase()==='drd2');assert(gene);
+   await page.locator('#gene').fill(gene);await page.locator('#gene').press('Tab');
+   await page.getByRole('button',{name:'Data',exact:true}).click();
+   await page.waitForFunction(g=>document.querySelector('#output tbody tr')?.cells[1].textContent===g,gene);
+   const rows=await page.locator('#output tbody tr').evaluateAll(rs=>rs.map(r=>Array.from(r.cells,c=>c.textContent)));
+   const raw=zlib.gunzipSync(fs.readFileSync(root+'human/genes/'+d.genes.indexOf(gene)+'.bin.gz'));
+   assert.equal(rows.reduce((s,r)=>s+Number(r[2]),0),25455);
+   assert.equal(Math.round(rows.reduce((s,r)=>s+Number(r[2])*Number(r[4])/100,0)),raw.length/4);
+   await page.getByRole('button',{name:'UMAP',exact:true}).click();
+   await page.getByRole('button',{name:'Compare',exact:true}).click();
+   await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Compare · 170,851 nuclei')&&document.querySelectorAll('.compare-tile canvas').length===8,{},{timeout:60000});
+   assert.equal(await page.locator('#output').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),4);
+   const order=await page.locator('.compare-tile').evaluateAll(es=>es.map(e=>e.dataset.row+':'+e.dataset.species));
+   assert.deepEqual(order,['clusters:mouse','clusters:macaque','clusters:baboon','clusters:human','expression:mouse','expression:macaque','expression:baboon','expression:human']);
+   assert.match(await page.locator('#status').getAttribute('title'),/study-specific/);
+   const mapping=await page.evaluate(()=>[...compareClusterColors(data).mappings].filter(([key])=>key.startsWith('human · ')).map(([,m])=>m));
+   assert(mapping.length===52&&mapping.every(m=>!m.mouse));
+   await page.getByRole('button',{name:'Dot plot',exact:true}).click();
+   await page.waitForFunction(()=>document.querySelectorAll('.comparison-chart-column canvas').length===4,{},{timeout:60000});
+   assert.equal(new Set(await page.locator('.comparison-chart-column canvas').evaluateAll(es=>es.map(e=>e.dataset.colorMax))).size,1);
+   await page.getByRole('button',{name:'Violin',exact:true}).click();
+   await page.waitForFunction(()=>document.querySelectorAll('.comparison-chart-column .compact-violin canvas').length===4,{},{timeout:60000});
+   await page.getByRole('button',{name:'UMAP',exact:true}).click();
+   await page.locator('#study-yang').uncheck();
+   await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('human · 25,455 nuclei')&&document.querySelectorAll('#output canvas').length===2,{},{timeout:60000});
+   assert(!(await page.getByRole('button',{name:'Mouse',exact:true}).isVisible()));
+   assert(!(await page.getByRole('button',{name:'Compare',exact:true}).isVisible()));
+   await page.locator('#study-hmba').uncheck();
+   assert(await page.locator('#study-hmba').isChecked(),'At least one study stays selected');
+   await page.locator('#study-yang').check();
+   await page.locator('#study-hmba').uncheck();
+   await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('mouse · 38,130 nuclei')&&document.querySelectorAll('#output canvas').length===2,{},{timeout:60000});
+   assert.deepEqual(errors,[]);
+   console.log(engine.name()+': human raw Drd2 counts, study selection, four-species UMAP/dot/violin, and original dataset restoration passed');
+  }finally{await browser.close()}
+ }
+})().catch(e=>{console.error(e);process.exit(1)});
