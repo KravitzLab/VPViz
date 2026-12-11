@@ -34,6 +34,7 @@ function color(v,lo,hi){const q=Math.max(0,Math.min(1,(v-lo)/(hi-lo||1)));return
 function table(rows){if(!rows.length)return;const keys=Object.keys(rows[0]);out.insertAdjacentHTML('beforeend','<table><thead><tr>'+keys.map(k=>'<th>'+esc(k)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(o=>'<tr>'+keys.map(k=>'<td>'+esc(typeof o[k]==='number'?Number(o[k].toFixed(4)):o[k])+'</td>').join('')+'</tr>').join('')+'</tbody></table>');const b=document.createElement('button');b.textContent='Download CSV';b.onclick=()=>{const q=x=>'"'+String(x).replace(/"/g,'""')+'"',csv=[keys.map(q).join(','),...rows.map(r=>keys.map(k=>q(r[k])).join(','))].join('\n'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download='VPViz-summary.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};out.append(b)}
 async function findGenes(d,selected,seq){
  out.className='';
+ status.textContent=d.species+' · '+selected.length.toLocaleString()+' nuclei selected';
  const explanation=document.createElement('p');
  explanation.textContent='Rank candidate genes from the gene panel / dot plot field by detection-rate difference. Selected nuclei are compared with all other nuclei in this species that match the current sex and sample filters. Results are descriptive, not statistical significance.';
  out.append(explanation);
