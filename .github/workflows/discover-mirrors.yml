@@ -1,0 +1,44 @@
+name: Discover data mirrors
+on:
+  push:
+    paths: ['.github/workflows/discover-mirrors.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: List actual source files
+        shell: python
+        run: |
+          import urllib.request, json
+          from pathlib import Path
+          from urllib.parse import urlencode
+          urls = [
+            'https://ftp.ncbi.nlm.nih.gov/geo/series/GSE277nnn/GSE277465/suppl/',
+            'https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE277465&targ=self&form=text&view=full',
+            'https://api.data.mendeley.com/datasets/fyz3cn8r32?version=3',
+            'https://digitalcommonsdata.wustl.edu/public-api/datasets/fyz3cn8r32',
+          ]
+          for host in ['https://digitalcommonsdata.wustl.edu','https://data.mendeley.com']:
+              urls.append(host+'/public-api/datasets/fyz3cn8r32/files?'+urlencode({'version':3,'folder_id':'root'}))
+          results={}
+          for url in urls:
+              try:
+                  req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0','Accept':'*/*'})
+                  with urllib.request.urlopen(req,timeout=30) as r:
+                      body=r.read(2000000).decode('utf-8','replace')
+                      results[url]={'status':r.status,'body':body}
+              except Exception as e:
+                  results[url]={'error':str(e)}
+              print(url, str(results[url])[:24000])
+          Path('mirror-inventory.json').write_text(json.dumps(results,indent=2))
+          if not any('body' in v for v in results.values()):
+              raise RuntimeError('No mirror responded')
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mirror-inventory
+          path: mirror-inventory.json
