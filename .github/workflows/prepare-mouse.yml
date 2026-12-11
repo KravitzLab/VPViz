@@ -1,0 +1,44 @@
+name: Prepare mouse dataset
+on:
+  push:
+    paths: ['.github/workflows/prepare-mouse.yml', 'prepare_mouse.R']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify source files
+        run: |
+          base=https://ftp.ncbi.nlm.nih.gov/geo/series/GSE277nnn/GSE277465/suppl
+          curl -fL --retry 3 "$base/GSE277465_mouse_gene_matrix.rds.gz" -o mouse.rds.gz
+          curl -fL --retry 3 "$base/GSE277465_mouse_metadata.csv.gz" -o mouse.csv.gz
+          echo 'f39664d46a6a955ce9a0fdfdb766826cfd87ad8c1ad6b056baec218bcbbdcde8  mouse.rds.gz' | sha256sum -c
+          echo '3c56156cda3346548e8d81ec48e46e4383fffbe412de59893e068a7354c54100  mouse.csv.gz' | sha256sum -c
+          gzip -dc mouse.rds.gz > mouse.inner.rds
+          gzip -t mouse.inner.rds mouse.csv.gz
+      - name: Install conversion dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends r-base r-cran-matrix r-cran-jsonlite r-cran-irlba r-cran-uwot
+      - name: Convert and validate
+        run: |
+          Rscript prepare_mouse.R
+          node --check app.js
+          du -sh data/mouse
+          test "$(find data/mouse/genes -name '*.bin.gz' | wc -l)" -eq 25699
+      - name: Package static browser
+        run: |
+          mkdir -p site
+          cp index.html app.js site/
+          mv data site/
+          du -sh site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vpviz-mouse-site
+          path: site
+          compression-level: 0
+          retention-days: 7
