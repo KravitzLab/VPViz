@@ -1,6 +1,6 @@
 const {chromium,firefox}=require('playwright');
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
+const fs=require('node:fs'),zlib=require('node:zlib');
 const expected={mouse:38130,macaque:49542,baboon:57724};
 (async()=>{
  for(const engine of [chromium,firefox]){
@@ -31,6 +31,28 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
    assert.equal(await page.locator('#speciesSlider').getAttribute('aria-valuetext'),'Macaque');
    await page.locator('#speciesSlider').press('Home');
    await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('mouse · 38,130 nuclei')&&document.querySelectorAll('#output canvas').length===2,{},{timeout:60000});
+   await page.getByRole('button',{name:'Harmonized',exact:true}).click();
+   await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('harmonized · 145,396 nuclei')&&document.querySelectorAll('#output canvas').length===6,{},{timeout:60000});
+   assert.equal(await page.locator('#speciesSlider').inputValue(),'3');
+   assert.match(await page.locator('.combined-note').innerText(),/no joint embedding/);
+   assert.equal(await page.locator('#folder').isDisabled(),true);
+   assert.match(await page.locator('link[rel=icon]').getAttribute('href'),/^data:image\/svg\+xml,/);
+   await page.locator('#gene').fill('Drd2');
+   await page.getByRole('button',{name:'Data',exact:true}).click();
+   await page.waitForFunction(()=>document.querySelector('#output tbody tr')?.cells[1].textContent==='Drd2'&&document.querySelectorAll('#output canvas').length===0);
+   const combined=await page.locator('#output tbody tr').evaluateAll(rs=>rs.map(r=>Array.from(r.cells,c=>c.textContent)));
+   for(const species of Object.keys(expected)){
+    const d=JSON.parse(fs.readFileSync('site/data/'+species+'/index.json'));
+    const j=d.genes.findIndex(g=>g.toLowerCase()==='drd2');assert(j>=0);
+    const raw=zlib.gunzipSync(fs.readFileSync('site/data/'+species+'/genes/'+j+'.bin.gz'));
+    const rows=combined.filter(r=>r[0].startsWith(species+' · '));
+    assert.equal(rows.reduce((s,r)=>s+Number(r[2]),0),expected[species]);
+    assert.equal(Math.round(rows.reduce((s,r)=>s+Number(r[2])*Number(r[4])/100,0)),raw.length/4);
+   }
+   await page.getByRole('button',{name:'UMAP',exact:true}).click();
+   await page.locator('#speciesSlider').press('Home');
+   await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('mouse · 38,130 nuclei')&&document.querySelectorAll('#output canvas').length===2,{},{timeout:60000});
+   console.log(engine.name()+': combined species counts, independent embeddings, Drd2 detection, favicon and slider passed');
    assert.deepEqual(errors,[]);
   }finally{await browser.close()}
  }

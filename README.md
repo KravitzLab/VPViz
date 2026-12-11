@@ -27,3 +27,5 @@ The [all-species workflow](.github/workflows/deploy-all.yml) downloads GEO files
 For local development, place converted datasets under `site/data/<species>/`, copy `index.html` and `app.js` to `site/`, then run `python3 -m http.server 8000 --directory site`. A converted species folder containing index.json and genes/ may also be opened through the browser's Advanced local-data control. No analysis server is required.
 
 See [Actions](https://github.com/KravitzLab/VPViz/actions) for the latest verified build and deployment.
+
+Harmonized combines all 145,396 nuclei in a browser-only shared-symbol view. Only symbols that occur unambiguously (case-insensitive) in all three datasets are included; this is not verified orthology, batch correction, or a joint embedding. Original annotations are namespaced by species. UMAPs remain separate, and whole-transcriptome discovery remains species-specific.
