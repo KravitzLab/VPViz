@@ -164,6 +164,31 @@ function hideClusterTooltips(except=null){out.querySelectorAll('.cluster-tooltip
 document.addEventListener('scroll',()=>hideClusterTooltips(),true);
 window.addEventListener('resize',()=>hideClusterTooltips());
 document.addEventListener('keydown',e=>{if(e.key==='Escape')hideClusterTooltips()});
+// Export the plot bitmap and its actual display metadata, not the surrounding UI.
+function exportPlotPNG(c,metadata){
+ const dark=$('dark').checked,bg=dark?'#151515':'#ffffff',fg=dark?'#f1f1f1':'#202020';
+ const title=metadata.title,subtitle=metadata.subtitle,entries=metadata.entries||[],pad=18,width=Math.max(740,c.width+pad*2);
+ const copy=document.createElement('canvas'),k=copy.getContext('2d');
+ k.font='13px sans-serif';
+ const rows=[];let row=[],used=0;
+ for(const item of entries){const w=Math.min(width-2*pad,k.measureText(item.label).width+32);if(row.length&&used+w>width-2*pad){rows.push(row);row=[];used=0}row.push({...item,w});used+=w}if(row.length)rows.push(row);
+ // Keep long metadata legible, wrapping rather than clipping.
+ function wrap(str,max){const lines=[];let line='';for(const word of str.split(/\s+/)){if(line&&k.measureText(line+' '+word).width>max){lines.push(line);line=word}else line+=(line?' ':'')+word}if(line)lines.push(line);return lines}
+ k.font='bold 19px sans-serif';const titleLines=wrap(title,width-pad*2);
+ k.font='12px sans-serif';const subLines=wrap(subtitle,width-pad*2);
+ const header=pad+titleLines.length*24+subLines.length*17+8,legendHeight=rows.length*22+(metadata.range?64:0);
+ copy.width=width;copy.height=header+c.height+legendHeight+pad;
+ k.fillStyle=bg;k.fillRect(0,0,copy.width,copy.height);k.fillStyle=fg;k.textBaseline='top';
+ k.font='bold 19px sans-serif';titleLines.forEach((line,i)=>k.fillText(line,pad,pad+i*24));
+ k.font='12px sans-serif';subLines.forEach((line,i)=>k.fillText(line,pad,pad+titleLines.length*24+i*17));
+ k.drawImage(c,Math.round((width-c.width)/2),header);
+ let yy=header+c.height+8;k.font='13px sans-serif';
+ for(const row of rows){let xx=pad;for(const item of row){k.fillStyle=item.color;k.fillRect(xx,yy+3,11,11);k.fillStyle=fg;k.fillText(item.label,xx+17,yy,item.w-22);xx+=item.w}yy+=22}
+ if(metadata.range){const {low,high}=metadata.range,gx=pad+100,gw=width-2*pad-100,grad=k.createLinearGradient(gx,0,gx+gw,0);for(let j=0;j<=16;j++)grad.addColorStop(j/16,color(j/16,0,1));k.fillStyle=fg;k.fillText('Expression',pad,yy);k.fillStyle=grad;k.fillRect(gx,yy+2,gw,11);k.fillStyle=fg;k.fillText(low.toFixed(2),gx,yy+18);k.textAlign='right';k.fillText(high.toFixed(2),gx+gw,yy+18);k.textAlign='left';k.font='11px sans-serif';k.fillText(metadata.units||'log1p(CP10K)',gx,yy+35)}
+ const now=new Date(),date=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
+ const slug=x=>String(x).replace(/[^a-zA-Z0-9._-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,100);
+ const link=document.createElement('a');link.download=['VPViz',slug(metadata.source),slug(metadata.kind),date].join('_')+'.png';link.href=copy.toDataURL('image/png');link.click();
+}
 function scatter(c,ids,x,y,color){
  const ctx=c.getContext('2d'),d=data,shared=useSharedClasses(),points=ids.map(i=>({i,x:x(i),y:y(i),color:color(i)}));
  let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity;
@@ -203,7 +228,13 @@ function scatter(c,ids,x,y,color){
  const tools=document.createElement('div');tools.className='plot-tools plot-header-tools';
  const reset=()=>{hideTooltip();zoom=1;dx=dy=0;redraw()};
  c.addEventListener('dblclick',reset);c.tabIndex=0;c.setAttribute('aria-label','UMAP plot. Scroll to zoom, drag to pan, double-click or press Home to reset.');c.addEventListener('keydown',e=>{if(e.key==='Home'){e.preventDefault();reset()}});
- const save=document.createElement('button');save.textContent='PNG';save.onclick=()=>{const copy=document.createElement('canvas');copy.width=c.width;copy.height=c.height;const k=copy.getContext('2d');k.fillStyle=$('dark').checked?'#151515':'#ffffff';k.fillRect(0,0,copy.width,copy.height);k.drawImage(c,0,0);const a=document.createElement('a');a.download='VPViz-'+d.species+'-plot.png';a.href=copy.toDataURL('image/png');a.click()};
+ const save=document.createElement('button');save.textContent='PNG';save.onclick=()=>{
+  draw();const source=d.cells[ids[0]]?.sourceDataset||d.sourceDataset||d.species,sourceLabel=datasetSources[source]?.label||source,heading=c.parentElement.querySelector('.plot-title, h3');
+  const supplied=c.vpvizExport?.(),title=heading?.textContent||supplied?.kind||'Plot';
+  const entries=new Map();if(!supplied){for(const p of points){const label=shared?getAnnotationInfo(d.cells[p.i],d).label:d.cells[p.i].originalCluster||d.cells[p.i].cluster;entries.set(label,p.color)}}
+  const filters=['majorClass','cluster','sex','sample','positive','negative'].map(key=>{const el=$(key);return el?.value?key+': '+(el.selectedOptions?.[0]?.textContent||el.value):''}).filter(Boolean);
+  exportPlotPNG(c,{source,kind:supplied?.kind||(shared?'shared-cell-classes':'original-clusters'),title:sourceLabel+' | '+title,subtitle:ids.length.toLocaleString()+' nuclei | '+(zoom!==1||dx!==0||dy!==0?'Current zoom/pan | ':'')+(filters.join(' | ')||'All selected nuclei'),entries:supplied?.entries||[...entries].map(([label,color])=>({label,color})),range:supplied?.range,units:supplied?.units});
+ };
  save.title='Download PNG';save.setAttribute('aria-label','Download plot PNG');tools.append(save);const heading=c.parentElement.querySelector('.plot-title');if(heading){const header=document.createElement('div');header.className='plot-header';heading.before(header);header.append(heading,tools)}else{c.before(tools)}
  c.style.cursor='grab';c.style.touchAction='none';
  c.addEventListener('wheel',e=>{e.preventDefault();hideTooltip();const [a,b]=coords(e),next=Math.max(1,Math.min(30,zoom*Math.exp(-e.deltaY*.0015))),ratio=next/zoom;dx=a-20-(a-20-dx)*ratio;dy=b-480-(b-480-dy)*ratio;zoom=next;redraw()},{passive:false});
@@ -383,6 +414,7 @@ function expressionPlot(c,d,ids,genes,vectors,lo,hi,range=expressionRange(hi),sh
  const expressionColor=x=>{if(x<=0)return neutral;const low=range.max*range.low/1000,high=range.max*range.high/1000;return palette[Math.round(128*Math.max(0,Math.min(1,(x-low)/(high-low||1))))]};
  const sorted=ids.slice().sort((a,b)=>multiple?Number(mask(a)>0)-Number(mask(b)>0):vectors[0][a]-vectors[0][b]);
  const recolor=scatter(c,sorted,i=>subsetUMAP.x(d,i),i=>subsetUMAP.y(d,i),i=>multiple?(mask(i)?overlayPalette[mask(i)]:neutral):expressionColor(vectors[0][i]));
+ c.vpvizExport=()=>multiple?{kind:genes.join('+')+'-detection',entries:Array.from({length:1<<genes.length},(_,m)=>({label:m?genes.filter((_,j)=>m&(1<<j)).join(' + '):'None detected',color:m?overlayPalette[m]:neutral}))}:{kind:genes[0]+'-expression',entries:[{label:'Undetected',color:neutral}],range:{low:range.max*range.low/1000,high:range.max*range.high/1000},units:d.units};
  const paint=()=>recolor(i=>expressionColor(vectors[0][i]));
  if(sharedLegend?.rendered&&!multiple){range.listeners.push({sync:()=>{},paint});return;}
  if(sharedLegend?.rendered)return;
@@ -517,6 +549,7 @@ function coexpressionPlots(d,ids,groups,by,g,v,comparisons,vectors){
   // Plot zeros too, then draw co-detected nuclei last so they remain visible.
   const ordered=ids.slice().sort((a,b)=>Number(v[a]>0&&w[a]>0)-Number(v[b]>0&&w[b]>0));
   scatter(c,ordered,i=>v[i],i=>w[i],i=>v[i]>0&&w[i]>0?'#a99af2b0':'#78849a60');
+  c.vpvizExport=()=>({kind:(c.parentElement.querySelector('h3')?.textContent||'co-expression'),entries:[{label:'Both genes detected',color:'#a99af2b0'},{label:'Other nuclei',color:'#78849a60'}]});
   const axes=document.createElement('div');axes.className='coexpression-axes';axes.textContent='X: '+g+' (max '+xmax.toFixed(2)+') · Y: '+other+' (max '+ymax.toFixed(2)+')';axes.title=d.units;card.append(axes);
   for(const group of groups){const a=by.get(group);let both=0,first=0,second=0,neither=0;for(const i of a){if(v[i]>0&&w[i]>0)both++;else if(v[i]>0)first++;else if(w[i]>0)second++;else neither++}rows.push({group,n:a.length,both_positive_pct:100*both/a.length,first_only_pct:100*first/a.length,second_only_pct:100*second/a.length,neither_pct:100*neither/a.length,primary_gene:g,comparison_gene:other})}
  }
