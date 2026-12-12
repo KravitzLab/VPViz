@@ -181,12 +181,14 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    await page.waitForFunction(n=>document.querySelectorAll('#output tbody tr').length===n&&!!document.querySelector('#sample-summary'),expected.size);
    const samples=await page.locator('#output tbody tr').evaluateAll(rs=>rs.map(r=>Array.from(r.cells,c=>c.textContent)));
    const maxDetection=Math.max(...Array.from(expected.values(),r=>100*r.detected/r.n));
-   assert(await page.getByText('Group by experiment',{exact:true}).isVisible());
+   assert.equal(await page.locator('.sample-chart').count(),0);
+   await page.locator('canvas[data-sample-comparison]').waitFor({state:'visible',timeout:60000});
    assert.equal(await page.evaluate(()=>sampleCI([10]).low),null);
    assert(Math.abs(await page.evaluate(()=>sampleCI([10,20]).high)-78.53)<0.01);
-   const axisMax=Number(await page.locator('.sample-chart canvas').getAttribute('data-axis-max'));
-   assert(Math.abs(axisMax-(maxDetection>0?maxDetection*1.1:1))<1e-8,'Sample axis uses 10% headroom');
-   assert.equal(await page.locator('.sample-chart canvas').evaluate(c=>c.height),30+expected.size*19);
+   const comparison=await page.locator('canvas[data-sample-comparison]').evaluate(c=>({height:c.height,rows:JSON.parse(c.dataset.sampleComparison)}));
+   assert.equal(comparison.height,48+comparison.rows.length*46);
+   const mouse=comparison.rows.find(r=>r.id==='mouse');assert.equal(mouse.n,expected.size);
+   assert.deepEqual(mouse.samples.slice().sort((a,b)=>a-b),Array.from(expected.values(),r=>100*r.detected/r.n).sort((a,b)=>a-b));
    for(const r of samples){const e=expected.get(r[0]);assert(e);assert.equal(Number(r[3]),e.n);assert.equal(Number(r[4]),e.detected);assert(Math.abs(Number(r[5])-100*e.detected/e.n)<0.000051);assert(Math.abs(Number(r[6])-e.sum/e.n)<0.000051)}
    const first=samples[0][0];
    await page.locator('#sampleSlider').focus();

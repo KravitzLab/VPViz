@@ -432,15 +432,14 @@ async function sampleComparison(panel,d,ids,g,v,seq){
  }));
  if(seq!==epoch||!panel.isConnected)return;
  panel.replaceChildren();const heading=document.createElement('h3');heading.textContent=g+' · Across species';panel.append(heading);
- const detail=document.createElement('small');detail.textContent='Sample mean ± 95% CI';detail.title='Equal-weight sample-label means; Student t intervals for n ≥ 2. Sample labels may be pooled or non-independent. Rat technical libraries are combined into one pooled observation. Intervals are descriptive, not evidence of species differences. Gene symbols are not verified orthology.';detail.tabIndex=0;panel.append(detail);
- const c=document.createElement('canvas');c.width=700;c.height=42+results.length*34;c.dataset.sampleComparison=JSON.stringify(results);panel.append(c);
- const ctx=c.getContext('2d'),fg=getComputedStyle(document.body).color,left=112,right=655,limit=Math.max(1,...results.map(r=>r.high??r.mean??0))*1.1,x=v=>left+(right-left)*v/limit;
- ctx.font='11px sans-serif';ctx.fillStyle=fg;ctx.textAlign='center';for(let j=0;j<=4;j++)ctx.fillText(Number((limit*j/4).toPrecision(3))+'%',x(limit*j/4),13);
+ const detail=document.createElement('small');detail.textContent='Individual samples · mean';detail.title='Small dots: individual sample labels. Large outlined dot: equal-weight sample mean. No error bars: small sample counts and potentially pooled or non-independent samples. Rat technical libraries are combined into one pooled observation. Gene symbols are not verified orthology.';detail.tabIndex=0;panel.append(detail);
+ const c=document.createElement('canvas');c.width=900;c.height=48+results.length*46;c.dataset.sampleComparison=JSON.stringify(results);panel.append(c);
+ const ctx=c.getContext('2d'),fg=getComputedStyle(document.body).color,left=135,right=850,limit=Math.max(1,...results.flatMap(r=>r.samples||[]))*1.1,x=v=>left+(right-left)*v/limit;
+ ctx.font='13px sans-serif';ctx.fillStyle=fg;ctx.textAlign='center';for(let j=0;j<=4;j++)ctx.fillText(Number((limit*j/4).toPrecision(3))+'%',x(limit*j/4),18);
  for(const [j,r] of results.entries()){
-  const y=33+j*34;ctx.fillStyle=fg;ctx.textAlign='left';ctx.fillText(sampleComparisonLabels[r.id],5,y+4,103);
+  const y=42+j*46;ctx.fillStyle=fg;ctx.textAlign='left';ctx.fillText(sampleComparisonLabels[r.id],5,y+4,103);
   if(!r.samples?.length){ctx.fillText(r.reason||'Unavailable',left,y+4,right-left);continue}
-  ctx.strokeStyle=fg;ctx.lineWidth=1.5;if(r.low!==null){const lo=x(Math.max(0,r.low)),hi=x(r.high);ctx.beginPath();ctx.moveTo(lo,y);ctx.lineTo(hi,y);ctx.moveTo(lo,y-4);ctx.lineTo(lo,y+4);ctx.moveTo(hi,y-4);ctx.lineTo(hi,y+4);ctx.stroke()}
-  ctx.fillStyle='#a99af2';for(const [k,p] of r.samples.entries()){ctx.globalAlpha=.65;ctx.beginPath();ctx.arc(x(p),y+(k%3-1)*5,2.6,0,2*Math.PI);ctx.fill()}ctx.globalAlpha=1;ctx.beginPath();ctx.arc(x(r.mean),y,4.5,0,2*Math.PI);ctx.fill();ctx.fillStyle=fg;ctx.fillText('n='+r.n,right+4,y+4);
+  ctx.fillStyle='#a99af2';for(const [k,p] of r.samples.entries()){ctx.globalAlpha=.8;ctx.beginPath();ctx.arc(x(p),y+((k%5)-2)*5,4,0,2*Math.PI);ctx.fill()}ctx.globalAlpha=1;ctx.strokeStyle=fg;ctx.lineWidth=1.7;ctx.beginPath();ctx.arc(x(r.mean),y,7,0,2*Math.PI);ctx.stroke();ctx.fillStyle=fg;ctx.fillText('n='+r.n,right+4,y+4);
  }
 }
 function sampleSummaries(d,ids,g,v){
@@ -461,18 +460,8 @@ function sampleSummaries(d,ids,g,v){
  if(!rows.length)return;
  const n=rows.reduce((s,r)=>s+r.nuclei,0),detected=rows.reduce((s,r)=>s+r.detected,0),avg=rows.reduce((s,r)=>s+r.detection_pct,0)/rows.length;
  const summary=document.createElement('p');summary.id='sample-summary';summary.textContent=rows.length+' samples · '+n.toLocaleString()+' nuclei · pooled '+(100*detected/n).toFixed(2)+'% · sample mean '+avg.toFixed(2)+'%';summary.title=details;summary.tabIndex=0;summary.setAttribute('aria-description',details);out.append(summary);
- const toggle=document.createElement('label');toggle.className='sample-group-switch';const check=document.createElement('input');check.type='checkbox';check.checked=groupSamplesByExperiment;check.onchange=()=>{groupSamplesByExperiment=check.checked;render()};toggle.append(check,document.createTextNode(' Group by experiment'));out.append(toggle);
- if(groupSamplesByExperiment&&d.parts){const rank=new Map(sampleComparisonOrder.map((id,i)=>[id,i]));const sourceOf=sample=>d.parts.find(p=>sample.startsWith(p.prefix+' · '))?.id;rows.sort((a,b)=>(rank.get(sourceOf(a.sample))??99)-(rank.get(sourceOf(b.sample))??99)||a.sample.localeCompare(b.sample,undefined,{numeric:true}));}
- const c=canvas(g+' · Detection by sample (%)',details);c.parentElement.classList.add('sample-chart');c.height=30+rows.length*19;
- const ctx=c.getContext('2d');ctx.font='11px sans-serif';
- const maxPct=rows.reduce((m,r)=>Math.max(m,r.detection_pct),0),limit=maxPct>0?maxPct*1.1:1;
- c.dataset.axisMax=String(limit);
- const left=Math.min(230,Math.max(38,rows.reduce((m,r)=>Math.max(m,ctx.measureText(r.sample).width),0)+14)),right=c.width-45,top=23,fg=getComputedStyle(document.body).color;
- const format=p=>Number(p.toPrecision(3)).toString()+'%';
- for(let j=0;j<=4;j++){const x=left+(right-left)*j/4;ctx.fillStyle=fg;ctx.textAlign='center';ctx.fillText(format(limit*j/4),x,12)}
- rows.forEach((r,j)=>{const y=top+j*19,w=(right-left)*r.detection_pct/limit;ctx.textAlign='left';ctx.fillStyle=fg;ctx.fillText(r.sample,5,y+10,left-10);ctx.fillStyle='#a99af2';ctx.fillRect(left,y,w,12);ctx.fillStyle=fg;ctx.fillText(format(r.detection_pct),left+w+4,y+10)});
- table(rows);
- const leftPanel=document.createElement('div');leftPanel.className='sample-left-panel';while(out.firstChild)leftPanel.append(out.firstChild);const rightPanel=document.createElement('div');rightPanel.className='sample-right-panel';out.append(leftPanel,rightPanel);sampleComparison(rightPanel,d,ids,g,v,epoch);
+ const panel=document.createElement('div');panel.className='sample-right-panel';out.prepend(panel);sampleComparison(panel,d,ids,g,v,epoch);
+ const detailsPanel=document.createElement('details');detailsPanel.className='sample-data-details';const caption=document.createElement('summary');caption.textContent='Sample data · '+(d.displayLabel||d.species);detailsPanel.append(caption);out.append(detailsPanel);const before=new Set(out.children);table(rows);for(const child of [...out.children])if(!before.has(child))detailsPanel.append(child);
 }
 const overlayPalette=['#777b8580','#e76f88','#4bc4dc','#d19bf5','#e9bb4c','#f39b58','#6bce98','#f1f1f1'];
 function expressionRange(max){
