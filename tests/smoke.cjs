@@ -31,7 +31,8 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    assert(await page.locator('.expression-range.vertical').evaluate(e=>e.clientHeight>e.clientWidth));
    const bounds=await page.locator('#output canvas').evaluateAll(es=>es.map(e=>({top:e.getBoundingClientRect().top,height:e.getBoundingClientRect().height,left:e.getBoundingClientRect().left})));
    assert(Math.abs(bounds[0].top-bounds[1].top)<1&&Math.abs(bounds[0].height-bounds[1].height)<1,'Single-dataset UMAPs align');
-   assert(await page.locator('.shared-expression-toolbar').evaluate((e,left)=>e.getBoundingClientRect().right<=left+1,bounds[0].left),'Color controls are left of both plots');
+   assert(await page.locator('.shared-expression-toolbar').evaluate((e,b)=>{const r=e.getBoundingClientRect();return r.left>b[0].left&&r.right<=b[1].left+1},bounds),'Color controls are between plots');
+   assert(await page.locator('.cell-class-key').evaluate((e,b)=>Math.abs(e.getBoundingClientRect().left-b[0].left)<1,bounds),'Cell legend aligns with left plot');
    const expr=page.locator('#output canvas').nth(1),beforeRange=await expr.evaluate(c=>c.toDataURL());
    const maxRange=page.getByRole('slider',{name:'Maximum expression color limit'});
    await maxRange.focus();await maxRange.press('Home');
@@ -51,6 +52,8 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
     for(let k=0;k<buf.length/4;k++)masks[buf.readUInt16LE(k*2)]|=1<<j;
    }
    const expectMasks=Array(8).fill(0);for(const m of masks)expectMasks[m]++;
+   assert.equal(await page.locator('.single-expression-key .gene-legend').count(),1);
+   assert(await page.locator('.shared-expression-toolbar').isHidden());
    const actualMasks=await page.locator('.gene-legend [data-mask]').evaluateAll(els=>els.map(e=>Number(e.dataset.count)));
    assert.deepEqual(actualMasks,expectMasks);
    await page.locator('#overlayGenes').fill('');
