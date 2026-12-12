@@ -220,7 +220,7 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    await page.locator('#sexSlider').press('Home');
    await page.locator('#sexSlider').press('ArrowRight');
    assert.equal(await page.locator('#sexValue').innerText(),'female');
-   await page.waitForFunction(()=>document.querySelector('#output').textContent.includes('requires one complete annotated'));
+   await page.waitForFunction(()=>document.querySelector('#output').textContent.includes('requires complete annotated cell populations'));
    assert.equal(await page.locator('#output tbody tr').count(),0);
    await page.locator('#sexSlider').press('Home');
    await page.waitForFunction(()=>!!document.querySelector('#genome-results'));
