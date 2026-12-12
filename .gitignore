@@ -1,0 +1,7 @@
+site/
+test-data/
+node_modules/
+__pycache__/
+*.pyc
+playwright-report/
+test-results/

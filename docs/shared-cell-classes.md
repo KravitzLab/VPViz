@@ -1,5 +1,21 @@
 # Shared cell classes
 
+## HMBA macaque extension (crosswalk 1.1, VPViz 0.10.0)
+
+The anatomically selected rhesus macaque VeP cohort contains 11,057 nuclei and
+48 published HMBA Groups. Forty-seven Groups have exactly the same reviewed
+Class/Subclass metadata as the human lookup. The additional `SN GATA3-PAX8 GABA`
+Group has published Class `F M GABA` and Subclass `F M GATA3 GABA` and receives
+the broad GABAergic display class. All 11,057 labels were checked against their
+native metadata; unrecognized or inconsistent tuples remain unresolved.
+
+The [published import summary](https://kravitzlab.github.io/VPViz-HMBA/data/hmba_macaque/annotation-summary.json)
+preserves the full hierarchy, per-Group counts, original source-cluster IDs,
+donors and library enrichment. The macaque display contains 3,539 GABAergic,
+663 glutamatergic, 69 cholinergic, 2,098 astrocyte, 2,636 oligodendrocyte,
+338 precursor, 1,004 immune, 403 vascular and 307 ependymal nuclei. These are
+counts within the sampled and enriched libraries, not unbiased tissue abundances.
+
 VPViz groups the studies into a common set of broad cell classes so their plots can use the same row names and colors. This is a versioned crosswalk of existing annotations, not a new transcriptomic taxonomy or a joint clustering analysis. The Shared view is the default; the Original view retains each dataset's supplied labels. The mapping export makes the correspondence reviewable.
 
 The crosswalk does **not** establish that similarly named fine types are homologous across species. It does not turn every D1- or D2-labeled population into a striatal projection-neuron type. For example, HMBA's `AMY-SLEA-BNST D1 GABA` remains within the broad GABAergic group, without being equated to `STR D1 SPN`.
@@ -9,7 +25,7 @@ The crosswalk does **not** establish that similarly named fine types are homolog
 | Dataset | Annotation used |
 |---|---|
 | Yang/Fang mouse, macaque and baboon | Exact reviewed original cluster label plus the supplied `celltype` and `neuronal_celltype`. Neuronal groups use the authors' GABAergic, glutamatergic or cholinergic annotation. |
-| Human HMBA | Exact reviewed original label plus the supplied Class and Subclass. Explicit cholinergic, mixed GABA/glutamate and nonneuronal subclasses resolve broader mixed classes. |
+| Human and macaque HMBA | Exact reviewed original label plus the supplied Class and Subclass. Explicit cholinergic, mixed GABA/glutamate and nonneuronal subclasses resolve broader mixed classes. |
 | Reprocessed Ottenheimer mouse and rat | Exact original Allen `cluster_label`, with both fine-cluster and subclass names checked against the pinned WMB reference. Neuronal transmitter classes use the reference's published **fine-cluster neurotransmitter field**, rather than words in the parent subclass name. |
 
 Unknown labels, inconsistent metadata and unsupported reference assignments remain **Unresolved**. They are not assigned by a guessed name match or a gene-expression threshold.

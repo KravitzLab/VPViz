@@ -1,6 +1,6 @@
 // Offline contract test: study identity must remain separate from species.
 // Uses deliberately identical barcodes, clusters, and samples in every source.
-const {chromium, firefox} = require('playwright');
+const {engines}=require('./browser-engines.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -365,9 +365,9 @@ async function checkUnavailable(browser, origin, mode, engineName) {
   const origin = 'http://127.0.0.1:' + server.address().port + '/';
   try {
     const requested = (process.env.VPVIZ_TEST_BROWSERS || 'chromium,firefox').split(',');
-    const engines = [chromium, firefox].filter(e => requested.includes(e.name()));
-    assert(engines.length, 'VPVIZ_TEST_BROWSERS must select chromium or firefox');
-    for (const engine of engines) {
+    const selectedEngines = engines.filter(e => requested.includes(e.name()));
+    assert(selectedEngines.length, 'VPVIZ_TEST_BROWSERS must select chromium or firefox');
+    for (const engine of selectedEngines) {
       const browser = await engine.launch();
       try {
         await checkAvailable(browser, origin, engine.name());

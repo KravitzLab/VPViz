@@ -1,4 +1,4 @@
-const {chromium,firefox}=require('playwright');
+const {engines}=require('./browser-engines.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),zlib=require('node:zlib');
 const root=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
@@ -6,7 +6,13 @@ const root=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
  const marker=fs.existsSync(root+'human-version.json')?'human-version.json':'version.json';
  const version=JSON.parse(fs.readFileSync(root+marker));
  if(!version.human?.verified){assert(!process.env.VPVIZ_REQUIRE_HUMAN,'Verified human release is required');console.log('Human release not published; skipping human integration tests');return}
- for(const engine of [chromium,firefox]){
+ const macaqueRelease=version.datasets?.hmba_macaque;
+ const hasMacaque=macaqueRelease?.verified===true;
+ const sourceIds=['mouse','macaque','baboon',...(hasMacaque?['hmba_macaque']:[]),'human'];
+ const combinedCount=170851+(hasMacaque?macaqueRelease.nuclei:0);
+ const macaque=hasMacaque?JSON.parse(fs.readFileSync(root+'hmba_macaque/index.json')):null;
+ const oligoCount=53344+(macaque?macaque.cells.filter(c=>c.celltype==='OPC-Oligo'&&c.neuronal_celltype==='Oligodendrocyte').length:0);
+ for(const engine of engines){
   const browser=await engine.launch();
   try{
    const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -41,28 +47,29 @@ const root=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('human · 25,455 nuclei'));
    await page.getByRole('button',{name:'UMAP',exact:true}).click();
    await page.getByRole('button',{name:'Compare',exact:true}).click();
-   await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Compare · 170,851 nuclei')&&document.querySelectorAll('.compare-tile canvas').length===8,{},{timeout:60000});
-   assert.equal(await page.locator('#output').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),4);
+   await page.waitForFunction(({n,k})=>document.querySelector('#status').textContent.startsWith('Compare · '+n.toLocaleString()+' nuclei')&&document.querySelectorAll('.compare-tile canvas').length===k,{n:combinedCount,k:sourceIds.length*2},{timeout:60000});
+   assert.equal(await page.locator('#output').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),sourceIds.length);
    const order=await page.locator('.compare-tile').evaluateAll(es=>es.map(e=>e.dataset.row+':'+e.dataset.species));
-   assert.deepEqual(order,['clusters:mouse','clusters:macaque','clusters:baboon','clusters:human','expression:mouse','expression:macaque','expression:baboon','expression:human']);
+   assert.deepEqual(order,['clusters','expression'].flatMap(row=>sourceIds.map(id=>row+':'+id)));
    assert.match(await page.locator('#status').getAttribute('title'),/study-specific/);
-   const mapping=await page.evaluate(()=>[...compareClusterColors(data).mappings].filter(([key])=>key.startsWith('human · ')).map(([,m])=>m));
+   const mapping=await page.evaluate(()=>{const keys=new Set(data.cells.filter(c=>c.sourceDataset==='human').map(c=>c.cluster));return [...compareClusterColors(data).mappings].filter(([key])=>keys.has(key)).map(([,m])=>m)});
    assert(mapping.length===52&&mapping.every(m=>!m.mouse));
    await page.locator('#majorClass').selectOption({label:'Oligodendrocytes'});
-   await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Compare · 53,344 nuclei'));
+   await page.waitForFunction(n=>document.querySelector('#status').textContent.startsWith('Compare · '+n.toLocaleString()+' nuclei'),oligoCount);
    await page.locator('#majorClass').selectOption('');
-   await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Compare · 170,851 nuclei'));
+   await page.waitForFunction(n=>document.querySelector('#status').textContent.startsWith('Compare · '+n.toLocaleString()+' nuclei'),combinedCount);
 
    await page.getByRole('button',{name:'Dot plot',exact:true}).click();
-   await page.waitForFunction(()=>document.querySelectorAll('.comparison-chart-column canvas').length===4,{},{timeout:60000});
+   await page.waitForFunction(n=>document.querySelectorAll('.comparison-chart-column canvas').length===n,sourceIds.length,{timeout:60000});
    assert.equal(new Set(await page.locator('.comparison-chart-column canvas').evaluateAll(es=>es.map(e=>e.dataset.colorMax))).size,1);
    await page.getByRole('button',{name:'Violin',exact:true}).click();
-   await page.waitForFunction(()=>document.querySelectorAll('.comparison-chart-column .compact-violin canvas').length===4,{},{timeout:60000});
+   await page.waitForFunction(n=>document.querySelectorAll('.comparison-chart-column .compact-violin canvas').length===n,sourceIds.length,{timeout:60000});
    await page.getByRole('button',{name:'UMAP',exact:true}).click();
    await page.locator('#study-yang').uncheck();
+   if(hasMacaque)await page.getByRole('button',{name:'Human',exact:true}).click();
    await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('human · 25,455 nuclei')&&document.querySelectorAll('#output canvas').length===2,{},{timeout:60000});
    assert(!(await page.getByRole('button',{name:'Mouse',exact:true}).isVisible()));
-   assert(!(await page.getByRole('button',{name:'Compare',exact:true}).isVisible()));
+   assert.equal(await page.getByRole('button',{name:'Compare',exact:true}).isVisible(),hasMacaque);
    // A real click attempts to deselect the final study; the app intentionally restores it.
    await page.locator('#study-hmba').click();
    assert(await page.locator('#study-hmba').isChecked(),'At least one study stays selected');
@@ -70,7 +77,7 @@ const root=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    await page.locator('#study-hmba').uncheck();
    await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('mouse · 38,130 nuclei')&&document.querySelectorAll('#output canvas').length===2,{},{timeout:60000});
    assert.deepEqual(errors,[]);
-   console.log(engine.name()+': human class counts, raw Drd2 counts, study selection, four-species UMAP/dot/violin, and original dataset restoration passed');
+   console.log(engine.name()+': human class counts, raw Drd2 counts, study selection, multi-study UMAP/dot/violin, and original dataset restoration passed');
   }finally{await browser.close()}
  }
 })().catch(e=>{console.error(e);process.exit(1)});

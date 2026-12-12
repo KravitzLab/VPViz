@@ -1,7 +1,7 @@
 // Offline numerical contract for shared cell classes. Original populations are
 // deliberately unequal, and one Allen subclass contains GABA and cholinergic
 // reference clusters so it cannot use a whole-subclass discovery summary.
-const {chromium, firefox} = require('playwright');
+const {engines}=require('./browser-engines.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -292,9 +292,9 @@ async function checkSharedClasses(browser, origin, engineName) {
   const origin = 'http://127.0.0.1:' + server.address().port + '/';
   try {
     const requested = (process.env.VPVIZ_TEST_BROWSERS || 'chromium,firefox').split(',');
-    const engines = [chromium, firefox].filter(e => requested.includes(e.name()));
-    assert(engines.length, 'Select chromium or firefox in VPVIZ_TEST_BROWSERS');
-    for (const engine of engines) {
+    const selectedEngines = engines.filter(e => requested.includes(e.name()));
+    assert(selectedEngines.length, 'Select chromium or firefox in VPVIZ_TEST_BROWSERS');
+    for (const engine of selectedEngines) {
       const browser = await engine.launch();
       try { await checkSharedClasses(browser, origin, engine.name()); }
       finally { await browser.close(); }

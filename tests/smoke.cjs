@@ -1,9 +1,9 @@
-const {chromium,firefox}=require('playwright');
+const {engines}=require('./browser-engines.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),zlib=require('node:zlib');
 const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
 (async()=>{
- for(const engine of [chromium,firefox]){
+ for(const engine of engines){
   const browser=await engine.launch({headless:true});
   try{
    const page=await browser.newPage({acceptDownloads:true});

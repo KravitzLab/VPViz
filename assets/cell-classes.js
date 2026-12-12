@@ -1,4 +1,4 @@
-/* VPViz shared cell classes, version 1.
+/* VPViz shared cell classes, version 1.1.
  * A display crosswalk of source annotations, not a new transcriptomic taxonomy.
  * Original annotations and native expression are never changed.
  * WMB neurotransmitter assignments come from Allen's published per-cluster
@@ -13,7 +13,7 @@
   if(root)root.VPVizCellClasses=api;
 })(typeof globalThis==='object'?globalThis:this,function(){
   'use strict';
-  const version='1';
+  const version='1.1';
   const catalog=Object.freeze([
     ['gaba','GABAergic neurons','#E46C8B'],
     ['glut','Glutamatergic neurons','#4FA5E8'],
@@ -5518,6 +5518,13 @@
 };
 
   const sourceMaps=new Map(Object.entries(sourceRows).map(([source,entries])=>[source,new Map(Object.entries(entries))]));
+  // The macaque VeP subset uses the same published HMBA hierarchy. Its 47
+  // overlapping Groups have exactly the reviewed human Class/Subclass tuples.
+  // The one additional Group is pinned to its published GABA Class/Subclass;
+  // unrecognized or inconsistent tuples still remain unresolved below.
+  sourceMaps.set('hmba_macaque',new Map([...sourceMaps.get('human'),
+    ['SN GATA3-PAX8 GABA',['F M GABA','F M GATA3 GABA','gaba']]
+  ]));
   const wmbMap=new Map(Object.entries(wmbRows));
   const wmbNonneuronal=new Map([
     ['318 Astro-NT NN',['Astrocytes','astro']],
@@ -5585,10 +5592,10 @@
     const [celltype,neuronal,id]=row;
     if(cell.celltype!==celltype||String(cell.neuronal_celltype??'')!==neuronal)
       return unresolved('Source class or subclass metadata do not match the reviewed source label.');
-    const human=source==='human';
-    return result(id,human?'HMBA source class and subclass':'Yang/Fang source cell and neurotransmitter class',
+    const hmba=source==='human'||source==='hmba_macaque';
+    return result(id,hmba?'HMBA source class and subclass':'Yang/Fang source cell and neurotransmitter class',
       label+'; source class: '+celltype+(neuronal?'; source subclass: '+neuronal:'')+'.'+(id==='chol'?' '+provenance.cholinergicNote:''),
-      human?references.hmba:references.yang);
+      hmba?references.hmba:references.yang);
   }
   return Object.freeze({version,catalog,classify,provenance,references});
 });

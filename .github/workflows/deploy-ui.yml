@@ -29,8 +29,12 @@ jobs:
           grep -q 'name="vpviz-human-root" content="/VPViz-HMBA/data/"' site/index.html
           sed -i 's|name="vpviz-ottenheimer-root" content="data/"|name="vpviz-ottenheimer-root" content="/VPViz-Ottenheimer/data/"|' site/index.html
           grep -q 'name="vpviz-ottenheimer-root" content="/VPViz-Ottenheimer/data/"' site/index.html
+          sed -i 's|name="vpviz-umap-root" content="embeddings/"|name="vpviz-umap-root" content="/VPViz-data/embeddings/"|' site/index.html
+          grep -q 'name="vpviz-umap-root" content="/VPViz-data/embeddings/"' site/index.html
           node --check app.js
           node --check assets/cell-classes.js
+          node --check assets/recompute-umap.js
+          node --check assets/umap-worker.js
           script_hash=$(sha256sum app.js | cut -c1-16)
           cp app.js "site/app-$script_hash.js"
           sed -i "s|src=\"app.js\"|src=\"app-$script_hash.js\"|" site/index.html
@@ -43,13 +47,16 @@ jobs:
       - name: Test production data routing and analysis
         env:
           VPVIZ_TEST_DATA: test-data
+          VPVIZ_REQUIRE_HMBA_MACAQUE: '1'
         run: |
           python3 tools/remote_data.py --serve > /tmp/vpviz-http.log 2>&1 &
           node tests/smoke.cjs
           node tests/species.cjs
           node tests/human.cjs
+          node tests/hmba-macaque.cjs
           node tests/ottenheimer.cjs
           node tests/harmonization.cjs
+          node tests/recompute-umap.cjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
