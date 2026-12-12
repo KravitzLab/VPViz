@@ -10,6 +10,7 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
    const page=await browser.newPage();
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto('http://127.0.0.1:8000/');
+   await page.locator('#annotationScheme').selectOption('original');
    assert(await page.locator('#study-yang').isChecked());
    assert(!(await page.locator('#study-hmba').isChecked()));
    assert(!(await page.locator('[data-species="human"]').isVisible()));
@@ -107,3 +108,4 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
   }finally{await browser.close()}
  }
 })().catch(e=>{console.error(e);process.exit(1)});
+

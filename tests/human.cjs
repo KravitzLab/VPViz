@@ -11,6 +11,7 @@ const root=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
   try{
    const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto('http://127.0.0.1:8000/');
+   await page.locator('#annotationScheme').selectOption('original');
    await page.waitForFunction(()=>!document.querySelector('#study-hmba').disabled);
    assert(await page.locator('#study-yang').isChecked());
    assert(!(await page.locator('#study-hmba').isChecked()));
@@ -73,3 +74,4 @@ const root=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
   }finally{await browser.close()}
  }
 })().catch(e=>{console.error(e);process.exit(1)});
+

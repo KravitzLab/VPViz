@@ -9,6 +9,7 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    const page=await browser.newPage({acceptDownloads:true});
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto('http://127.0.0.1:8000/');
+   await page.locator('#annotationScheme').selectOption('original');
    await page.waitForFunction(()=>document.querySelectorAll('#output canvas').length===2,{},{timeout:60000});
    assert.match(await page.locator('#status').innerText(),/38,130 nuclei/);
    assert(await page.locator('#genes option').count()<=100,'autocomplete should not create tens of thousands of elements');
@@ -232,3 +233,4 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
   }finally{await browser.close()}
  }
 })().catch(e=>{console.error(e);process.exit(1)});
+

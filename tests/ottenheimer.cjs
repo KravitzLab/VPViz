@@ -158,6 +158,7 @@ async function mockedPage(browser, origin, mode = 'available') {
     return route.continue();
   });
   await page.goto(origin);
+   await page.locator('#annotationScheme').selectOption('original');
   return {page, bases, requests, errors, unexpected};
 }
 
