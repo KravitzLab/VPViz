@@ -374,7 +374,7 @@ function expressionRangeControl(legend,state,paint){
  inputs[1].oninput=()=>state.update(state.low,Math.max(Number(inputs[1].value),state.low+1));
  state.listeners.push({sync,paint});sync();legend.append(lowLabel,scale,highLabel,note,reset);
 }
-function expressionPlot(c,d,ids,genes,vectors,lo,hi,range=expressionRange(hi)){
+function expressionPlot(c,d,ids,genes,vectors,lo,hi,range=expressionRange(hi),sharedLegend=null){
  const multiple=genes.length>1,counts=new Uint32Array(1<<genes.length);
  const mask=i=>vectors.reduce((m,v,j)=>m|(v[i]>0?1<<j:0),0);
  const neutral=$('dark').checked?'#777b855c':'#8a8e986b';
@@ -382,15 +382,18 @@ function expressionPlot(c,d,ids,genes,vectors,lo,hi,range=expressionRange(hi)){
  const expressionColor=x=>{if(x<=0)return neutral;const low=range.max*range.low/1000,high=range.max*range.high/1000;return palette[Math.round(128*Math.max(0,Math.min(1,(x-low)/(high-low||1))))]};
  const sorted=ids.slice().sort((a,b)=>multiple?Number(mask(a)>0)-Number(mask(b)>0):vectors[0][a]-vectors[0][b]);
  const recolor=scatter(c,sorted,i=>subsetUMAP.x(d,i),i=>subsetUMAP.y(d,i),i=>multiple?(mask(i)?overlayPalette[mask(i)]:neutral):expressionColor(vectors[0][i]));
+ const paint=()=>recolor(i=>expressionColor(vectors[0][i]));
+ if(sharedLegend&&!multiple){range.listeners.push({sync:()=>{},paint});return;}
+ if(sharedLegend?.rendered)return;
  const legend=document.createElement('div');legend.className='gene-legend';legend.setAttribute('aria-label',multiple?'Gene detection legend':'Expression color scale');
  function item(label,tint,count,m){
   const span=document.createElement('span');span.className='legend-category';
   const swatch=document.createElement('i');swatch.className='swatch';swatch.style.background=tint;span.append(swatch,document.createTextNode(label));
-  if(count!==undefined){span.dataset.count=String(count);span.dataset.mask=String(m);span.title=count.toLocaleString()+' nuclei ('+(100*count/ids.length).toFixed(1)+'%)';}
+  if(count!==undefined){span.dataset.count=String(count);span.dataset.mask=String(m);span.title=count.toLocaleString()+' nuclei ('+(100*count/(sharedLegend?.ids.length||ids.length)).toFixed(1)+'%)';}
   legend.append(span);
  }
  if(multiple){
-  for(const i of ids)counts[mask(i)]++;
+  for(const i of (sharedLegend?.ids||ids))counts[mask(i)]++;
   for(let m=0;m<counts.length;m++){
    const label=m?genes.filter((_,j)=>m&(1<<j)).join(' + '):'None detected';
    item(label,m?overlayPalette[m]:neutral,counts[m],m);
@@ -400,7 +403,7 @@ function expressionPlot(c,d,ids,genes,vectors,lo,hi,range=expressionRange(hi)){
   item('Undetected',neutral);
   expressionRangeControl(legend,range,()=>recolor(i=>expressionColor(vectors[0][i])));
  }
- c.before(legend);
+ if(sharedLegend){sharedLegend.host.append(legend);sharedLegend.rendered=true;}else c.before(legend);
 }
 // Visual matching only: exact annotation names first, then an unambiguous
 // mouse annotation extended by extra marker tokens. Never merge by one marker.
@@ -433,7 +436,7 @@ function compareClusterColors(d){
 }
 function combinedUMAP(d,ids,g,v,colors,overlayGenes,overlayVectors){
  const matched=compareClusterColors(d);colors=matched.colors;
- out.className='plots compare-plots';out.dataset.columnCount=String(d.parts.length);
+ out.className='plots compare-plots aligned-umaps';out.dataset.columnCount=String(d.parts.length);out.style.setProperty('--umap-columns',d.parts.length);
  const p=document.createElement('p');p.className='combined-note';p.textContent=useSharedClasses()?'Shared cell classes · matching colors · separate study UMAPs':d.parts.some(p=>datasetSources[p.id].study!=='Yang/Fang')?'Study-specific annotations · separate UMAPs and normalization denominators':'Shared cluster colors · primate legends show differences';p.title=useSharedClasses()?'Broad classes use source annotations and verified Allen reference transmitter labels. They do not establish fine cell-type homology. Hover a nucleus to see its original annotation. UMAPs, expression denominators and study identities remain separate.':'Colors match original annotation names or unambiguous mouse labels extended by extra markers. Similar names do not establish cell-type homology. Primate legends show clusters without a displayed mouse match. Shared gene symbols: orthology not verified; no joint embedding or batch correction.';p.tabIndex=0;p.setAttribute('aria-description',p.title);const info=$('comparisonInfo');info.hidden=false;info.textContent=useSharedClasses()?'Shared classes ⓘ':'Original clusters ⓘ';info.title=p.textContent+' — '+p.title;info.setAttribute('aria-description',info.title);
  let hi=0;for(const i of ids)hi=Math.max(hi,v[i]);
  const range=expressionRange(hi);
@@ -441,7 +444,7 @@ function combinedUMAP(d,ids,g,v,colors,overlayGenes,overlayVectors){
  function tile(pop,row,title,detail){
   if(pop.ids.length){const c=canvas(title,detail);c.parentElement.classList.add('compare-tile');c.parentElement.dataset.species=pop.species;c.parentElement.dataset.row=row;return c}
   const box=document.createElement('div');box.className='compare-tile';box.dataset.species=pop.species;box.dataset.row=row;
-  const h=document.createElement('h3');h.className='plot-title';h.textContent=title;box.append(h);
+  const h=document.createElement('h3');h.className='plot-title';h.textContent=title;h.title=detail;h.tabIndex=0;const header=document.createElement('div');header.className='plot-header';header.append(h);box.append(header);
   const empty=document.createElement('div');empty.className='empty-plot';empty.textContent='No nuclei selected';box.append(empty);out.append(box);return null;
  }
  if(useSharedClasses()){
@@ -471,10 +474,23 @@ function combinedUMAP(d,ids,g,v,colors,overlayGenes,overlayVectors){
   if(!key.children.length)key.textContent='No additional clusters';
   c.parentElement.append(key);
  }
+ const sharedHost=document.createElement('div');sharedHost.className='shared-expression-toolbar';sharedHost.setAttribute('aria-label','Shared expression colors');out.append(sharedHost);
+ const sharedLegend={host:sharedHost,ids,rendered:false};
+ if(overlayGenes.length===1){
+  const legend=document.createElement('div');legend.className='gene-legend';legend.setAttribute('aria-label','Shared expression color scale');
+  const undetected=document.createElement('span');undetected.className='legend-category';const swatch=document.createElement('i');swatch.className='swatch';swatch.style.background=$('dark').checked?'#777b855c':'#8a8e986b';undetected.append(swatch,document.createTextNode('Undetected'));legend.append(undetected);
+  expressionRangeControl(legend,range,()=>{});sharedHost.append(legend);sharedLegend.rendered=true;
+ }
  for(const pop of populations){
   const c=tile(pop,'expression',pop.name+' · '+(overlayGenes.length>1?overlayGenes.join(' + '):g),pop.embedding+' · '+d.units+(overlayGenes.length>1?' · Detected combinations':' · Shared range 0–'+hi.toPrecision(3)));
-  if(c)expressionPlot(c,d,pop.ids,overlayGenes,overlayVectors,0,hi,range);
+  if(c)expressionPlot(c,d,pop.ids,overlayGenes,overlayVectors,0,hi,range,sharedLegend);
  }
+ // Reserve matching header heights without truncating study names on hover.
+ for(const row of ['clusters','expression']){
+  const tiles=[...out.querySelectorAll('.compare-tile[data-row="'+row+'"]')];
+  tiles.forEach((tile,i)=>{tile.style.gridColumn=String(i+2);tile.style.gridRow=String(row==='clusters'?(useSharedClasses()?2:1):(useSharedClasses()?3:2));});
+ }
+ sharedHost.style.gridRow=String(useSharedClasses()?3:2);
 }
 function syncFilterSliders(){
  for(const id of ['sex','sample']){
