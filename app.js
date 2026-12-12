@@ -555,7 +555,7 @@ function compareClusterColors(d){
 }
 function combinedUMAP(d,ids,g,v,colors,overlayGenes,overlayVectors){
  const matched=compareClusterColors(d);colors=matched.colors;
- out.className='plots compare-plots aligned-umaps';out.dataset.columnCount=String(d.parts.length);out.style.setProperty('--umap-columns',d.parts.length);
+ out.className='plots compare-plots aligned-umaps';out.dataset.columnCount=String(d.parts.length);const columns=Math.min(3,d.parts.length),firstRow=useSharedClasses()?2:1,footerRow=firstRow+2*Math.ceil(d.parts.length/columns);out.style.setProperty('--umap-columns',columns);
  const p=document.createElement('p');p.className='combined-note';p.textContent=useSharedClasses()?'Shared cell classes · matching colors · separate study UMAPs':d.parts.some(p=>datasetSources[p.id].study!=='Yang/Fang')?'Study-specific annotations · separate UMAPs and normalization denominators':'Shared cluster colors · primate legends show differences';p.title=useSharedClasses()?'Broad classes use source annotations and verified Allen reference transmitter labels. They do not establish fine cell-type homology. Hover a nucleus to see its original annotation. UMAPs, expression denominators and study identities remain separate.':'Colors match original annotation names or unambiguous mouse labels extended by extra markers. Similar names do not establish cell-type homology. Primate legends show clusters without a displayed mouse match. Shared gene symbols: orthology not verified; no joint embedding or batch correction.';p.tabIndex=0;p.setAttribute('aria-description',p.title);const info=$('comparisonInfo');info.hidden=false;info.textContent=useSharedClasses()?'Shared classes ⓘ':'Original clusters ⓘ';info.title=p.textContent+' — '+p.title;info.setAttribute('aria-description',info.title);
  let hi=0;for(const i of ids)hi=Math.max(hi,v[i]);
  const range=expressionRange(hi);
@@ -593,7 +593,7 @@ function combinedUMAP(d,ids,g,v,colors,overlayGenes,overlayVectors){
   if(!key.children.length)key.textContent='No additional clusters';
   c.parentElement.append(key);
  }
- const navigation=document.createElement('div');navigation.className='umap-navigation-hint';navigation.textContent='Double-click to reset zoom';navigation.style.gridRow=String(useSharedClasses()?4:3);out.append(navigation);
+ const navigation=document.createElement('div');navigation.className='umap-navigation-hint';navigation.textContent='Double-click to reset zoom';navigation.style.gridRow=String(footerRow);out.append(navigation);
  const sharedHost=document.createElement('div');sharedHost.className='shared-expression-toolbar';sharedHost.setAttribute('aria-label','Shared expression colors');out.append(sharedHost);
  const sharedLegend={host:sharedHost,ids,rendered:false};
  if(overlayGenes.length===1){
@@ -607,9 +607,9 @@ function combinedUMAP(d,ids,g,v,colors,overlayGenes,overlayVectors){
  // Reserve matching header heights without truncating study names on hover.
  for(const row of ['clusters','expression']){
   const tiles=[...out.querySelectorAll('.compare-tile[data-row="'+row+'"]')];
-  tiles.forEach((tile,i)=>{tile.style.gridColumn=String(i+1);tile.style.gridRow=String(row==='clusters'?(useSharedClasses()?2:1):(useSharedClasses()?3:2));});
+  tiles.forEach((tile,i)=>{tile.style.gridColumn=String(i%columns+1);tile.style.gridRow=String(firstRow+2*Math.floor(i/columns)+(row==='expression'?1:0));});
  }
- sharedHost.style.gridRow=String(useSharedClasses()?4:3);
+ sharedHost.style.gridRow=String(footerRow);
 }
 function syncFilterSliders(){
  for(const id of ['sex','sample']){
@@ -658,7 +658,7 @@ function comparisonChartGrid(){
 function plotPopulations(groups,by,ids){
  if(data.species!=='harmonized')return [{name:'',groups,ids,parent:out}];
  const grid=comparisonChartGrid();
- grid.dataset.columnCount=String(data.parts.length);
+ grid.dataset.columnCount=String(data.parts.length);grid.style.setProperty('--chart-columns',Math.min(3,data.parts.length));
  const sharedLabels=useSharedClasses()?VPVizCellClasses.catalog.filter(c=>groups.some(g=>g.endsWith(' · '+c.label))).map(c=>c.label):null;
  return data.parts.map(p=>{
   const parent=document.createElement('div');parent.className='comparison-chart-column';parent.dataset.species=p.id;grid.append(parent);

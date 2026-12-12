@@ -296,8 +296,8 @@ async function checkAvailable(browser, origin, engineName) {
       assert.deepEqual((await page.locator('.compare-tile[data-row="' + row + '"]').evaluateAll(es => es.map(e => e.dataset.species))).sort(), Object.keys(fixtures).sort());
     }
     assert.equal(await page.locator('#output').getAttribute('data-column-count'), '5');
-    assert.equal(await page.locator('#output').evaluate(e => getComputedStyle(e).gridTemplateColumns.split(' ').length), 5,
-      'Each selected source keeps its own comparison column');
+    assert.equal(await page.locator('#output').evaluate(e => getComputedStyle(e).gridTemplateColumns.split(' ').length), 3,
+      'Comparison wraps at three dataset columns');
     await page.locator('#cluster').selectOption(ottenCell.group);
     await page.waitForFunction(() => document.querySelectorAll('.compare-tile canvas').length === 2 &&
       document.querySelectorAll('.compare-tile .empty-plot').length === 8);
