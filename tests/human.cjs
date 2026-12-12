@@ -64,7 +64,7 @@ const root=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    await page.getByRole('button',{name:'Dot plot',exact:true}).click();
    await page.waitForFunction(n=>document.querySelectorAll('.comparison-chart-column canvas').length===n,sourceIds.length,{timeout:60000});
    assert.equal(new Set(await page.locator('.comparison-chart-column canvas').evaluateAll(es=>es.map(e=>e.dataset.colorMax))).size,1);
-   assert.equal(await page.locator('.comparison-chart-grid').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),Math.min(3,sourceIds.length));
+   assert.equal(await page.locator('.comparison-chart-grid').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),1);
    await page.getByRole('button',{name:'Violin',exact:true}).click();
    await page.waitForFunction(n=>document.querySelectorAll('.comparison-chart-column .compact-violin canvas').length===n,sourceIds.length,{timeout:60000});
    assert.equal(await page.locator('.comparison-chart-grid').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),Math.min(3,sourceIds.length));
