@@ -8,7 +8,7 @@ const root=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
  if(!version.human?.verified){assert(!process.env.VPVIZ_REQUIRE_HUMAN,'Verified human release is required');console.log('Human release not published; skipping human integration tests');return}
  const macaqueRelease=version.datasets?.hmba_macaque;
  const hasMacaque=macaqueRelease?.verified===true;
- const sourceIds=['mouse','macaque','baboon',...(hasMacaque?['hmba_macaque']:[]),'human'];
+ const sourceIds=['mouse','macaque',...(hasMacaque?['hmba_macaque']:[]),'baboon','human'];
  const combinedCount=170851+(hasMacaque?macaqueRelease.nuclei:0);
  const macaque=hasMacaque?JSON.parse(fs.readFileSync(root+'hmba_macaque/index.json')):null;
  const oligoCount=53344+(macaque?macaque.cells.filter(c=>c.celltype==='OPC-Oligo'&&c.neuronal_celltype==='Oligodendrocyte').length:0);
