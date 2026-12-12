@@ -806,8 +806,15 @@ function violinPlot(g,ids,groups,by,v){
 }
 function syncSidebar(){
  syncDiscoverySidebar();subsetUMAP.show(tab==='UMAP');
+ const near=$('umapGeneControls'),side=$('expressionControls'),umap=tab==='UMAP';
+ // Move the existing controls, preserving input state, listeners and IDs.
+ for(const id of ['primaryControl','overlayControl']){
+  const node=$(id),host=umap?near:side;
+  if(node.parentElement!==host){if(umap)host.append(node);else host.insertBefore(node,$('secondControl'))}
+ }
+ near.hidden=!umap;
  const single=['UMAP','Violin','Co-expression','Cross-species','Data'].includes(tab);
- $('expressionControls').hidden=!single&&tab!=='Dot plot';
+ $('expressionControls').hidden=umap||(!single&&tab!=='Dot plot');
  $('primaryControl').hidden=!single||(tab==='Violin'&&!!$('panel').value);if(tab==='Violin'&&$('panel').value&&data){applyPanel();$('violinPanelGene').value=$('gene').value;}
  $('overlayControl').hidden=tab!=='UMAP';
  $('secondControl').hidden=tab!=='Co-expression';

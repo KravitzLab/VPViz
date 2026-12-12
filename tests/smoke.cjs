@@ -64,6 +64,8 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    assert(await page.locator('#overlayGenes').isVisible());
    assert(!(await page.locator('#second').isVisible()));
    assert(!(await page.locator('#panel').isVisible()));
+   assert(await page.locator('#umapGeneControls #gene').isVisible());
+   assert(await page.locator('#umapGeneControls #overlayGenes').isVisible());
    assert(!(await page.locator('#multi').isVisible()));
    const plot=page.locator('#output canvas').first();
    const imageBefore=await plot.evaluate(c=>c.toDataURL());
