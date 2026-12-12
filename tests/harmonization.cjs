@@ -120,7 +120,7 @@ async function dataTab(page) {
   await settled(page); await page.locator('#output table').waitFor();
   return tableRows(page);
 }
-async function mockedPage(browser, origin) {
+async function mockedPage(browser, origin, {scheme = 'shared', subclassModule} = {}) {
   const page = await browser.newPage({viewport: {width: 1440, height: 1100}, acceptDownloads: true});
   const payloads = new Map(), errors = [], unexpected = [];
   const add = (url, body) => payloads.set(url, {contentType: 'application/json', body: JSON.stringify(body)});
@@ -143,12 +143,21 @@ async function mockedPage(browser, origin) {
   page.on('pageerror', e => errors.push(e.message));
   await page.route('**/*', async route => {
     const url = route.request().url(), fulfill = options => route.fulfill({headers: {'access-control-allow-origin': '*'}, ...options});
+    if (url === origin && scheme !== 'subclass') return fulfill({status: 200, contentType: 'text/html', body:
+      servedHTML().replace('<option value="subclass" selected>', '<option value="subclass">')
+        .replace('<option value="' + scheme + '">', '<option value="' + scheme + '" selected>')});
+    if (subclassModule && new URL(url).pathname.endsWith('/assets/cell-subclasses.js'))
+      return fulfill({status: 200, contentType: 'application/javascript', body: subclassModule});
+    if (subclassModule && new URL(url).pathname.endsWith('/assets/subclass-mappings.js'))
+      return fulfill({status: 200, contentType: 'application/javascript', body:
+        'window.VPVizSubclassMappings={prepare:async d=>d,isReady:()=>true,sha256:async bytes=>"fixture-manifest"};'});
     if (payloads.has(url)) return fulfill({status: 200, ...payloads.get(url)});
     if (url === bases.human + 'version.json') return fulfill({status: 404, body: 'No human fixture'});
     if (Object.values(bases).some(base => url.startsWith(base))) { unexpected.push(url); return fulfill({status: 404, body: 'Unexpected data route'}); }
     return route.continue();
   });
   await page.goto(origin); await settled(page);
+  await page.locator('#annotationScheme').selectOption(scheme); await settled(page);
   return {page, errors, unexpected};
 }
 
@@ -276,7 +285,8 @@ async function checkSharedClasses(browser, origin, engineName) {
   } finally { await page.close(); }
 }
 
-(async () => {
+module.exports = {fixtures, totalCells, genes, siteRoot, servedHTML, mockedPage, settled, dataTab, tableRows, csvRows, expectedSummary, assertSummary};
+if (require.main === module) (async () => {
   const server = http.createServer((req, res) => {
     const pathname = new URL(req.url, 'http://localhost').pathname;
     const target = path.resolve(siteRoot, '.' + (pathname === '/' ? '/index.html' : decodeURIComponent(pathname)));

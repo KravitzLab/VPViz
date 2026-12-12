@@ -2,7 +2,7 @@ name: Deploy lightweight VPViz interface
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/deploy-ui.yml', 'app.js', 'index.html', 'assets/**', 'tests/**', 'tools/remote_data.py']
+    paths: ['.github/workflows/deploy-ui.yml', 'app.js', 'index.html', 'assets/**', 'annotations/**', 'tests/**', 'tools/remote_data.py']
 permissions:
   contents: read
   pages: write
@@ -31,11 +31,15 @@ jobs:
           grep -q 'name="vpviz-ottenheimer-root" content="/VPViz-Ottenheimer/data/"' site/index.html
           node --check app.js
           node --check assets/cell-classes.js
+          node --check assets/cell-subclasses.js
+          node --check assets/subclass-mappings.js
+          node tests/subclass-mappings.cjs
           script_hash=$(sha256sum app.js | cut -c1-16)
           cp app.js "site/app-$script_hash.js"
           sed -i "s|src=\"app.js\"|src=\"app-$script_hash.js\"|" site/index.html
           grep -q "app-$script_hash.js" site/index.html
           test "$(du -sb site | cut -f1)" -lt 1000000
+          cp -R annotations site/
       - name: Install browsers
         run: |
           npm install --no-save playwright
@@ -50,6 +54,7 @@ jobs:
           node tests/human.cjs
           node tests/ottenheimer.cjs
           node tests/harmonization.cjs
+          node tests/subclasses.cjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
@@ -63,4 +68,5 @@ jobs:
     steps:
       - uses: actions/deploy-pages@v4
         id: deployment
+
 
