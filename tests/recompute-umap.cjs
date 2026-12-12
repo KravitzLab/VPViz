@@ -121,7 +121,9 @@ async function nodeWorkerTests(url) {
       await page.locator('#cluster').selectOption('A');
       await page.waitForFunction(() => document.querySelector('#selectionSummary').textContent.includes('90 / 182'));
       const original = await page.evaluate(() => data.cells.map((_, i) => [subsetUMAP.x(data, i), subsetUMAP.y(data, i)]));
-      await page.getByRole('button', {name: 'Recompute UMAP', exact: true}).click();
+      assert.match(await page.locator('#recomputeUMAP').innerText(), /Recompute UMAP.*~/);
+      assert.equal(await page.locator('#umapQuality').inputValue(),'fast');
+      await page.locator('#recomputeUMAP').click();
       await page.waitForFunction(() => document.querySelector('#umapStatus').textContent.startsWith('Subset UMAP'), { }, {timeout: 60000});
       const fitted = await page.evaluate(() => data.cells.map((_, i) => [subsetUMAP.x(data, i), subsetUMAP.y(data, i)]));
       assert.notDeepEqual(fitted.slice(0, 90), original.slice(0, 90), 'selected coordinates must change');
@@ -129,6 +131,7 @@ async function nodeWorkerTests(url) {
       assert.equal(await page.evaluate(() => JSON.stringify(data.cells)), identity, 'source labels and x/y stay unchanged');
       assert.match(await page.locator('#output h3').first().getAttribute('title'), /full-dataset expression PCs/);
       const job = await page.evaluate(() => umapJobs.at(-1));
+      assert.equal(job.quality,'fast');
       assert.deepEqual(job.indices, Array.from({length: 90}, (_, i) => i));
       assert.match(job.featureURL, /\/features\/mouse\/umap\/index.json$/);
       await page.locator('#gene').fill('Gad2');await page.locator('#gene').press('Tab');
@@ -196,6 +199,7 @@ async function nodeWorkerTests(url) {
       await page.waitForFunction(() => document.querySelector('#umapStatus').textContent.startsWith('Subset UMAP'), {}, {timeout: 60000});
       const compareJobs = await page.evaluate(n => umapJobs.slice(n), jobsBefore);
       assert.deepEqual(compareJobs.map(j => j.datasetId), ['mouse', 'macaque', 'baboon']);
+      assert(compareJobs.every(j=>j.quality==='fast'));
       assert(compareJobs.every(j => j.indices.length === 182 && j.indices[0] === 0 && j.indices.at(-1) === 181));
       assert.deepEqual(errors, []);
       console.log(engine.name() + ': real subset UMAP, independent PCs, deterministic repeat, reset, cancellation, source/order/checksum validation, and separate comparison fits passed');

@@ -68,7 +68,7 @@ const root=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    await page.locator('#study-yang').uncheck();
    if(hasMacaque)await page.getByRole('button',{name:'Human',exact:true}).click();
    await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('human · 25,455 nuclei')&&document.querySelectorAll('#output canvas').length===2,{},{timeout:60000});
-   assert(!(await page.getByRole('button',{name:'Mouse',exact:true}).isVisible()));
+   assert(!(await page.locator('button[data-species="mouse"]').isVisible()));
    assert.equal(await page.getByRole('button',{name:'Compare',exact:true}).isVisible(),hasMacaque);
    // A real click attempts to deselect the final study; the app intentionally restores it.
    await page.locator('#study-hmba').click();

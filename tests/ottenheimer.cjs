@@ -197,8 +197,7 @@ async function checkExpression(page, id) {
 }
 
 async function selectMouseStudy(page, id) {
-  await page.locator('button[data-species="mouse"]').click();
-  await page.locator('#datasetStudy').selectOption(id);
+  await page.locator('button[data-species="'+id+'"]').click();
   await ready(page, id);
   assert.equal(await page.locator('#species').inputValue(), 'mouse', 'Study does not become a species');
 }
@@ -235,14 +234,17 @@ async function checkAvailable(browser, origin, engineName) {
     assert(await page.locator('#study-yang').isChecked());
     assert(!(await page.locator('#study-ottenheimer').isChecked()));
     assert(!(await page.locator('#datasetStudy').isVisible()));
-    assert(!(await page.locator('button[data-species="rat"]').isVisible()));
+    assert(!(await page.locator('button[data-species="ottenheimer_rat"]').isVisible()));
     await checkExpression(page, 'mouse');
     await page.locator('#study-ottenheimer').check();
-    assert(await page.locator('#datasetStudy').isVisible());
-    assert.deepEqual((await page.locator('#datasetStudy option').evaluateAll(es => es.map(e => e.value))).sort(), ['mouse', 'ottenheimer_mouse']);
+    assert(await page.locator('#datasetStudy').isHidden());
+    assert(await page.locator('button[data-species="mouse"]').isVisible());
+    assert(await page.locator('button[data-species="ottenheimer_mouse"]').isVisible());
     await selectMouseStudy(page, 'ottenheimer_mouse');
     await checkExpression(page, 'ottenheimer_mouse');
-    assert(await page.locator('#datasetNote').isVisible());
+    assert(await page.locator('#datasetWarningButton').isVisible());
+    await page.locator('#datasetWarningButton').hover();
+    await page.locator('#datasetNote').waitFor({state:'visible'});
     const note = await page.locator('#datasetNote').innerText();
     assert.match(note, /regenerat/i);
     assert.match(note, /count.*mito|mito.*count/i);
@@ -256,7 +258,7 @@ async function checkAvailable(browser, origin, engineName) {
     assert(requests.includes(bases.yang + 'mouse/genes/1.bin.gz'));
     assert(requests.includes(bases.ottenheimer + 'ottenheimer_mouse/genes/1.bin.gz'));
 
-    await page.locator('button[data-species="rat"]').click();
+    await page.locator('button[data-species="ottenheimer_rat"]').click();
     await checkExpression(page, 'ottenheimer_rat');
     assert.equal(await page.locator('#species').inputValue(), 'rat');
     assert(!(await page.locator('#datasetStudy').isVisible()), 'Only one included rat study');
@@ -311,14 +313,14 @@ async function checkAvailable(browser, origin, engineName) {
     await ready(page, 'ottenheimer_mouse');
     assert(!(await page.locator('#datasetStudy').isVisible()));
     assert(!(await page.locator('button[data-species="macaque"]').isVisible()));
-    assert(await page.locator('button[data-species="rat"]').isVisible());
+    assert(await page.locator('button[data-species="ottenheimer_rat"]').isVisible());
     await page.locator('#study-ottenheimer').click();
     assert(await page.locator('#study-ottenheimer').isChecked(), 'Final included study cannot be deselected');
     await page.locator('#study-yang').check();
     await page.locator('#study-ottenheimer').uncheck();
     await checkExpression(page, 'mouse');
     assert(!(await page.locator('#datasetStudy').isVisible()));
-    assert(!(await page.locator('button[data-species="rat"]').isVisible()));
+    assert(!(await page.locator('button[data-species="ottenheimer_rat"]').isVisible()));
     assert.deepEqual(unexpected, [], 'Every data request used an expected source route');
     assert.deepEqual(errors, []);
     console.log(engineName + ': source routes, per-study totals, discovery, duplicate identities, rat, and comparison isolation passed');
@@ -334,7 +336,7 @@ async function checkUnavailable(browser, origin, mode, engineName) {
     assert(await page.locator('#study-ottenheimer').isDisabled());
     assert(!(await page.locator('#study-ottenheimer').isChecked()));
     assert(!(await page.locator('#datasetStudy').isVisible()));
-    assert(!(await page.locator('button[data-species="rat"]').isVisible()));
+    assert(!(await page.locator('button[data-species="ottenheimer_rat"]').isVisible()));
     await checkExpression(page, 'mouse');
     assert(requests.filter(url => url.startsWith(bases.ottenheimer)).every(url => url === bases.ottenheimer + 'version.json'),
       'An unavailable or invalid optional release must not fetch dataset files');

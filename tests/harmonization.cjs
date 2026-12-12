@@ -196,7 +196,7 @@ async function checkSharedClasses(browser, origin, engineName) {
 
     await page.waitForFunction(() => !document.querySelector('#study-ottenheimer').disabled);
     await page.locator('#study-ottenheimer').check();
-    await page.locator('#datasetStudy').selectOption('ottenheimer_mouse'); await settled(page);
+    await page.locator('button[data-species="ottenheimer_mouse"]').click(); await settled(page);
     await page.locator('#cluster').selectOption('chol');
     await page.getByRole('button', {name: 'Find genes', exact: true}).click();
     await page.locator('#discovery-scope').selectOption('genome');
@@ -255,7 +255,8 @@ async function checkSharedClasses(browser, origin, engineName) {
     assert.equal(rows.reduce((sum, r) => sum + Number(r.n), 0), 18);
     await page.locator('#cluster').selectOption(''); await settled(page);
 
-    await page.locator('#sharedClassNote summary').click();
+    await page.locator('#openClassHelp').click();
+    assert(await page.locator('#classHelpDialog').isVisible());
     const download = page.waitForEvent('download');
     await page.locator('#downloadClassMap').click();
     const mapping = csvRows(fs.readFileSync(await (await download).path(), 'utf8'));
@@ -265,6 +266,8 @@ async function checkSharedClasses(browser, origin, engineName) {
     assert.deepEqual(mixed.map(r => r.shared_class).sort(), [sharedLabels.gaba, sharedLabels.chol].sort());
     assert(mixed.every(r => r.reference_cluster && r.mapping_basis && r.annotation_scheme), 'Crosswalk documents fine reference identity and basis');
 
+    await page.locator('#closeClassHelp').click();
+    assert(await page.locator('#classHelpDialog').isHidden());
     await page.locator('#annotationScheme').selectOption('original'); await settled(page);
     rows = await dataTab(page);
     assert.equal(rows.reduce((sum, r) => sum + Number(r.n), 0), totalCells);

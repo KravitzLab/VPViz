@@ -9,7 +9,7 @@ permissions:
   id-token: write
 concurrency:
   group: vpviz-pages
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-24.04
