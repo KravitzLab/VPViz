@@ -609,6 +609,14 @@ function syncFilterSliders(){
   label.textContent=name;range.setAttribute('aria-valuetext',name);
  }
 }
+// Exact mean of a within-sample permutation null: each stratum retains both
+// marginal detection counts. No Monte Carlo noise or nucleus-level p-values.
+function coDetectionStats(d,ids,v,w){
+ const strata=new Map();let first=0,second=0,both=0;
+ for(const i of ids){const c=d.cells[i],key=JSON.stringify([c.sourceDataset||d.sourceDataset,String(c.sample??'')]),s=strata.get(key)||{n:0,a:0,b:0};const x=Number(v[i]>0),y=Number(w[i]>0);s.n++;s.a+=x;s.b+=y;first+=x;second+=y;both+=x*y;strata.set(key,s)}
+ const n=ids.length,expected=[...strata.values()].reduce((sum,s)=>sum+s.a*s.b/s.n,0);
+ return {n,first,second,both,observed_pct:n?100*both/n:null,expected_pct:n?100*expected/n:null,enrichment:expected>0?both/expected:null,second_given_first_pct:first?100*both/first:null,first_given_second_pct:second?100*both/second:null};
+}
 function coexpressionPlots(d,ids,groups,by,g,v,comparisons,vectors){
  const grid=document.createElement('div');grid.className='coexpression-grid';out.append(grid);
  const rows=[];
@@ -616,18 +624,24 @@ function coexpressionPlots(d,ids,groups,by,g,v,comparisons,vectors){
  for(let j=0;j<comparisons.length;j++){
   const other=comparisons[j],w=vectors[j],card=document.createElement('div');card.className='coexpression-card';grid.append(card);
   const h=document.createElement('h3');h.textContent=g+' × '+other;card.append(h);
-  let both=0,xmax=0,ymax=0;
-  for(const i of ids){both+=Number(v[i]>0&&w[i]>0);xmax=Math.max(xmax,v[i]);ymax=Math.max(ymax,w[i])}
+  const stats=coDetectionStats(d,ids,v,w),both=stats.both;let xmax=0,ymax=0;
+  for(const i of ids){xmax=Math.max(xmax,v[i]);ymax=Math.max(ymax,w[i])}
   const score=document.createElement('div');score.className='coexpression-score';score.tabIndex=0;score.dataset.both=String(both);score.dataset.total=String(ids.length);score.dataset.gene=other;
   score.title=caution+' '+both.toLocaleString()+' / '+ids.length.toLocaleString()+' selected nuclei.';score.setAttribute('aria-description',score.title);
-  score.textContent=(100*both/ids.length).toFixed(1)+'%';const label=document.createElement('small');label.textContent='co-detected ⓘ';score.append(label);card.append(score);
+  score.textContent=stats.observed_pct.toFixed(1)+'%';const label=document.createElement('small');label.textContent='co-detected';score.append(label);card.append(score);
+  const metrics=document.createElement('div');metrics.className='coexpression-null';const fmt=x=>x===null?'—':x.toPrecision(3);
+  metrics.textContent='Expected '+fmt(stats.expected_pct)+'% · '+(stats.enrichment===null?'—':fmt(stats.enrichment)+'× chance');
+  metrics.title='Expected overlap under random shuffling of detection labels within each dataset and sample, preserving each gene’s detection frequency. This is the exact average of the permutation null, not a significance test. Cell-type composition and capture depth can influence enrichment.';
+  metrics.tabIndex=0;card.append(metrics);
+  const conditional=document.createElement('div');conditional.className='coexpression-conditional';conditional.textContent=g+'+ → '+other+': '+fmt(stats.second_given_first_pct)+'% · '+other+'+ → '+g+': '+fmt(stats.first_given_second_pct)+'%';conditional.title='Percentage of nuclei positive for the first named gene that also detect the second. — means no nuclei detected the conditioning gene.';conditional.tabIndex=0;card.append(conditional);
+  score.dataset.expected=String(stats.expected_pct);score.dataset.enrichment=String(stats.enrichment);
   const c=document.createElement('canvas');c.width=700;c.height=500;card.append(c);
   // Plot zeros too, then draw co-detected nuclei last so they remain visible.
   const ordered=ids.slice().sort((a,b)=>Number(v[a]>0&&w[a]>0)-Number(v[b]>0&&w[b]>0));
   scatter(c,ordered,i=>v[i],i=>w[i],i=>v[i]>0&&w[i]>0?'#a99af2b0':'#78849a60');
   c.vpvizExport=()=>({kind:(c.parentElement.querySelector('h3')?.textContent||'co-expression'),entries:[{label:'Both genes detected',color:'#a99af2b0'},{label:'Other nuclei',color:'#78849a60'}]});
   const axes=document.createElement('div');axes.className='coexpression-axes';axes.textContent='X: '+g+' (max '+xmax.toFixed(2)+') · Y: '+other+' (max '+ymax.toFixed(2)+')';axes.title=d.units;card.append(axes);
-  for(const group of groups){const a=by.get(group);let both=0,first=0,second=0,neither=0;for(const i of a){if(v[i]>0&&w[i]>0)both++;else if(v[i]>0)first++;else if(w[i]>0)second++;else neither++}rows.push({group,n:a.length,both_positive_pct:100*both/a.length,first_only_pct:100*first/a.length,second_only_pct:100*second/a.length,neither_pct:100*neither/a.length,primary_gene:g,comparison_gene:other})}
+  for(const group of groups){const a=by.get(group);let both=0,first=0,second=0,neither=0;for(const i of a){if(v[i]>0&&w[i]>0)both++;else if(v[i]>0)first++;else if(w[i]>0)second++;else neither++}rows.push({group,n:a.length,both_positive_pct:100*both/a.length,first_only_pct:100*first/a.length,second_only_pct:100*second/a.length,neither_pct:100*neither/a.length,primary_gene:g,comparison_gene:other,...(()=>{const s=coDetectionStats(d,a,v,w);return {expected_overlap_pct:s.expected_pct??'',enrichment:s.enrichment??'',second_given_first_pct:s.second_given_first_pct??'',first_given_second_pct:s.first_given_second_pct??''}})()})}
  }
  table(rows);
 }
