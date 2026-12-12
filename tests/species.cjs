@@ -52,6 +52,7 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
    assert(await page.locator('#output').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
    assert.equal(await page.locator('.compare-cluster-key').count(),3);
    assert.equal(await page.locator('.shared-expression-toolbar .gene-legend').count(),1);
+   const plotOverlay=await page.locator('.compare-tile[data-row="clusters"]').first().evaluate(e=>{const c=e.querySelector('canvas').getBoundingClientRect(),h=e.querySelector('.plot-header').getBoundingClientRect();return h.top>=c.top&&h.bottom<=c.bottom&&h.left>=c.left&&h.right<=c.right});assert(plotOverlay,'Plot title and PNG controls are inside the canvas bounds');
    assert.equal(await page.locator('.umap-navigation-hint').count(),1);
    assert.match(await page.locator('.umap-navigation-hint').innerText(),/Double-click\s+to reset/);
    assert.equal(await page.locator('.expression-axis-label').innerText(),'Expression');
