@@ -453,7 +453,7 @@ function combinedUMAP(d,ids,g,v,colors,overlayGenes,overlayVectors){
   for(const info of VPVizCellClasses.catalog.filter(c=>present.has(c.id))){
    const item=document.createElement('span'),swatch=document.createElement('i');item.dataset.classId=info.id;swatch.className='swatch';swatch.style.background=info.color;item.append(swatch,document.createTextNode(info.label));key.append(item);
   }
-  const hint=document.createElement('small');hint.textContent='Double-click to reset view';key.append(hint);out.append(key);
+  out.append(key);
  }
  for(const pop of populations){
   const c=tile(pop,'clusters',pop.name,pop.embedding);if(!c)continue;
@@ -474,6 +474,7 @@ function combinedUMAP(d,ids,g,v,colors,overlayGenes,overlayVectors){
   if(!key.children.length)key.textContent='No additional clusters';
   c.parentElement.append(key);
  }
+ const navigation=document.createElement('div');navigation.className='umap-navigation-hint';navigation.innerHTML='<span><b>Scroll</b> to zoom</span><span><b>Drag</b> to pan</span><span><b>Double-click</b> to reset</span>';navigation.style.gridRow=String(useSharedClasses()?2:1);out.append(navigation);
  const sharedHost=document.createElement('div');sharedHost.className='shared-expression-toolbar';sharedHost.setAttribute('aria-label','Shared expression colors');out.append(sharedHost);
  const sharedLegend={host:sharedHost,ids,rendered:false};
  if(overlayGenes.length===1){

@@ -52,6 +52,8 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
    assert(await page.locator('#output').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
    assert.equal(await page.locator('.compare-cluster-key').count(),3);
    assert.equal(await page.locator('.shared-expression-toolbar .gene-legend').count(),1);
+   assert.equal(await page.locator('.umap-navigation-hint').count(),1);
+   assert.match(await page.locator('.umap-navigation-hint').innerText(),/Double-click\s+to reset/);
    assert.equal(await page.locator('.expression-axis-label').innerText(),'Expression');
    assert(await page.locator('.expression-range.vertical').evaluate(e=>e.clientHeight>e.clientWidth));
    for(const row of ['clusters','expression']){const tops=await page.locator('.compare-tile[data-row="'+row+'"] canvas').evaluateAll(es=>es.map(e=>e.getBoundingClientRect().top));assert(Math.max(...tops)-Math.min(...tops)<1,'UMAP canvases align within each row');}
