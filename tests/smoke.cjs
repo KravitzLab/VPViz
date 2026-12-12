@@ -194,6 +194,8 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    assert(Math.abs(await page.evaluate(()=>sampleCI([10,20]).high)-78.53)<0.01);
    const comparison=await page.locator('canvas[data-sample-comparison]').evaluate(c=>({height:c.height,rows:JSON.parse(c.dataset.sampleComparison)}));
    assert.equal(comparison.height,48+comparison.rows.length*46);
+   assert(await page.evaluate(()=>sampleComparisonOrder.every(id=>!!sampleComparisonColors[id])&&new Set(Object.values(sampleComparisonColors)).size===sampleComparisonOrder.length));
+   assert(await page.getByText('● Samples · ◆ Mean',{exact:true}).isVisible());
    const mouse=comparison.rows.find(r=>r.id==='mouse');assert.equal(mouse.n,expected.size);
    assert.deepEqual(mouse.samples.slice().sort((a,b)=>a-b),Array.from(expected.values(),r=>100*r.detected/r.n).sort((a,b)=>a-b));
    for(const r of samples){const e=expected.get(r[0]);assert(e);assert.equal(Number(r[3]),e.n);assert.equal(Number(r[4]),e.detected);assert(Math.abs(Number(r[5])-100*e.detected/e.n)<0.000051);assert(Math.abs(Number(r[6])-e.sum/e.n)<0.000051)}

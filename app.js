@@ -402,6 +402,7 @@ function sampleCI(values){
  return {n,mean,low:mean-half,high:mean+half};
 }
 const sampleComparisonOrder=['mouse','ottenheimer_mouse','ottenheimer_rat','macaque','hmba_macaque','baboon','human'];
+const sampleComparisonColors={mouse:'#b39df3',ottenheimer_mouse:'#8e7cf0',ottenheimer_rat:'#5e8df5',macaque:'#46c0b8',hmba_macaque:'#67d4a8',baboon:'#f0a35c',human:'#f07bb5'};
 const sampleComparisonLabels={mouse:'Mouse 1',ottenheimer_mouse:'Mouse 2',ottenheimer_rat:'Rat',macaque:'Macaque 1',hmba_macaque:'Macaque 2',baboon:'Baboon',human:'Human'};
 async function sampleComparison(panel,d,ids,g,v,seq){
  const note=document.createElement('p');note.textContent='Loading experiments…';panel.append(note);
@@ -433,14 +434,14 @@ async function sampleComparison(panel,d,ids,g,v,seq){
  }));
  if(seq!==epoch||!panel.isConnected)return;
  panel.replaceChildren();const heading=document.createElement('h3');heading.textContent=g+' · Across species';panel.append(heading);
- const detail=document.createElement('small');detail.textContent='Individual samples · mean';detail.title='Small dots: individual sample labels. Large outlined dot: equal-weight sample mean. No error bars: small sample counts and potentially pooled or non-independent samples. Rat technical libraries are combined into one pooled observation. Gene symbols are not verified orthology.';detail.tabIndex=0;panel.append(detail);
+ const detail=document.createElement('small');detail.textContent='● Samples · ◆ Mean';detail.title='Small circles: individual sample labels. Large diamond: equal-weight sample mean. Each dataset has a consistent color. No error bars: small sample counts and potentially pooled or non-independent samples. Rat technical libraries are combined into one pooled observation. Gene symbols are not verified orthology.';detail.tabIndex=0;panel.append(detail);
  const c=document.createElement('canvas');c.width=900;c.height=48+results.length*46;c.dataset.sampleComparison=JSON.stringify(results);panel.append(c);
  const ctx=c.getContext('2d'),fg=getComputedStyle(document.body).color,left=135,right=850,limit=Math.max(1,...results.flatMap(r=>r.samples||[]))*1.1,x=v=>left+(right-left)*v/limit;
  ctx.font='13px sans-serif';ctx.fillStyle=fg;ctx.textAlign='center';for(let j=0;j<=4;j++)ctx.fillText(Number((limit*j/4).toPrecision(3))+'%',x(limit*j/4),18);
  for(const [j,r] of results.entries()){
-  const y=42+j*46;ctx.fillStyle=fg;ctx.textAlign='left';ctx.fillText(sampleComparisonLabels[r.id],5,y+4,103);
+  const y=42+j*46,rowColor=sampleComparisonColors[r.id]||'#a99af2';ctx.fillStyle=rowColor;ctx.textAlign='left';ctx.fillText(sampleComparisonLabels[r.id],5,y+4,103);ctx.fillStyle=fg;
   if(!r.samples?.length){ctx.fillText(r.reason||'Unavailable',left,y+4,right-left);continue}
-  ctx.fillStyle='#a99af2';for(const [k,p] of r.samples.entries()){ctx.globalAlpha=.8;ctx.beginPath();ctx.arc(x(p),y+((k%5)-2)*5,4,0,2*Math.PI);ctx.fill()}ctx.globalAlpha=1;ctx.strokeStyle=fg;ctx.lineWidth=1.7;ctx.beginPath();ctx.arc(x(r.mean),y,7,0,2*Math.PI);ctx.stroke();ctx.fillStyle=fg;ctx.fillText('n='+r.n,right+4,y+4);
+  ctx.fillStyle=rowColor;for(const [k,p] of r.samples.entries()){ctx.globalAlpha=.8;ctx.beginPath();ctx.arc(x(p),y+(k-(r.samples.length-1)/2)*Math.min(5,20/Math.max(1,r.samples.length-1)),4,0,2*Math.PI);ctx.fill()}ctx.globalAlpha=1;const mx=x(r.mean),size=8;ctx.beginPath();ctx.moveTo(mx,y-size);ctx.lineTo(mx+size,y);ctx.lineTo(mx,y+size);ctx.lineTo(mx-size,y);ctx.closePath();ctx.fillStyle=rowColor;ctx.fill();ctx.strokeStyle=fg;ctx.lineWidth=1;ctx.stroke();ctx.fillStyle=fg;ctx.fillText('n='+r.n,right+4,y+4);
  }
 }
 function sampleSummaries(d,ids,g,v){
