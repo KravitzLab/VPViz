@@ -264,7 +264,8 @@ async function checkAvailable(browser, origin, engineName) {
     assert(!(await page.locator('#datasetStudy').isVisible()), 'Only one included rat study');
 
     await page.getByRole('button', {name: 'UMAP', exact: true}).click();
-    await page.getByRole('button', {name: 'Compare', exact: true}).click();
+    await page.locator('.species-stops button[data-species]:visible').first().click();
+   for(const tile of await page.locator('.species-stops button[data-species]:visible').all())if(await tile.getAttribute('aria-pressed')!=='true')await tile.click({modifiers:['Control']});
     await page.waitForFunction(() => data?.species === 'harmonized' && data.parts?.length === 5 &&
       document.querySelectorAll('.compare-tile canvas').length === 10);
     const combined = await page.evaluate(async () => {

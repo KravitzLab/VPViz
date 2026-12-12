@@ -211,7 +211,8 @@ async function checkSharedClasses(browser, origin, engineName) {
     await page.locator('#cluster').selectOption('');
     await page.getByRole('button', {name: 'Data', exact: true}).click();
 
-    await page.getByRole('button', {name: 'Compare', exact: true}).click(); await settled(page);
+    await page.locator('.species-stops button[data-species]:visible').first().click();
+   for(const tile of await page.locator('.species-stops button[data-species]:visible').all())if(await tile.getAttribute('aria-pressed')!=='true')await tile.click({modifiers:['Control']}); await settled(page);
     const combined = await page.evaluate(() => ({parts: data.parts.map(p => ({id: p.id, prefix: p.prefix})),
       cells: data.cells.map(c => ({source: c.sourceDataset, original: c.originalCluster, cluster: c.cluster,
         type: getAnnotationInfo(c).id, color: getAnnotationInfo(c).color}))}));

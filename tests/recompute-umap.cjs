@@ -192,7 +192,8 @@ async function nodeWorkerTests(url) {
       assert(await page.locator('#restoreUMAP').isHidden());
       delayFeatures = 0;
       // Compare mode performs independent fits with source-local row indices.
-      await page.locator('[data-species="harmonized"]').click();
+      await page.locator('.species-stops button[data-species]:visible').first().click();
+   for(const tile of await page.locator('.species-stops button[data-species]:visible').all())if(await tile.getAttribute('aria-pressed')!=='true')await tile.click({modifiers:['Control']});
       await page.waitForFunction(() => document.querySelectorAll('#output canvas').length === 6);
       const jobsBefore = await page.evaluate(() => umapJobs.length);
       await page.locator('#recomputeUMAP').click();

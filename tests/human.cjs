@@ -46,7 +46,8 @@ const root=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    await page.locator('#majorClass').selectOption('');
    await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('human · 25,455 nuclei'));
    await page.getByRole('button',{name:'UMAP',exact:true}).click();
-   await page.getByRole('button',{name:'Compare',exact:true}).click();
+   await page.locator('.species-stops button[data-species]:visible').first().click();
+   for(const tile of await page.locator('.species-stops button[data-species]:visible').all())if(await tile.getAttribute('aria-pressed')!=='true')await tile.click({modifiers:['Control']});
    await page.waitForFunction(({n,k})=>document.querySelector('#status').textContent.startsWith('Compare · '+n.toLocaleString()+' nuclei')&&document.querySelectorAll('.compare-tile canvas').length===k,{n:combinedCount,k:sourceIds.length*2},{timeout:60000});
    assert.equal(await page.locator('#output').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),Math.min(3,sourceIds.length));
    const order=await page.locator('.compare-tile').evaluateAll(es=>es.map(e=>e.dataset.row+':'+e.dataset.species));
@@ -73,7 +74,7 @@ const root=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    if(hasMacaque)await page.getByRole('button',{name:'Human',exact:true}).click();
    await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('human · 25,455 nuclei')&&document.querySelectorAll('#output canvas').length===2,{},{timeout:60000});
    assert(!(await page.locator('button[data-species="mouse"]').isVisible()));
-   assert.equal(await page.getByRole('button',{name:'Compare',exact:true}).isVisible(),hasMacaque);
+   assert.equal(await page.locator('.species-stops button[data-species]:visible').count(),hasMacaque?2:1);
    // A real click attempts to deselect the final study; the app intentionally restores it.
    await page.locator('#study-hmba').click();
    assert(await page.locator('#study-hmba').isChecked(),'At least one study stays selected');
