@@ -180,6 +180,10 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    d.cells.forEach((c,i)=>{const key=String(c.sample??'').trim();if(!key)return;const r=expected.get(key)||{n:0,detected:0,sum:0};r.n++;r.detected+=Number(expression[i]>0);r.sum+=expression[i];expected.set(key,r)});
    await page.waitForFunction(n=>document.querySelectorAll('#output tbody tr').length===n&&!!document.querySelector('#sample-summary'),expected.size);
    const samples=await page.locator('#output tbody tr').evaluateAll(rs=>rs.map(r=>Array.from(r.cells,c=>c.textContent)));
+   const maxDetection=Math.max(...Array.from(expected.values(),r=>100*r.detected/r.n));
+   const axisMax=Number(await page.locator('.sample-chart canvas').getAttribute('data-axis-max'));
+   assert(Math.abs(axisMax-(maxDetection>0?maxDetection*1.1:1))<1e-8,'Sample axis uses 10% headroom');
+   assert.equal(await page.locator('.sample-chart canvas').evaluate(c=>c.height),30+expected.size*19);
    for(const r of samples){const e=expected.get(r[0]);assert(e);assert.equal(Number(r[3]),e.n);assert.equal(Number(r[4]),e.detected);assert(Math.abs(Number(r[5])-100*e.detected/e.n)<0.000051);assert(Math.abs(Number(r[6])-e.sum/e.n)<0.000051)}
    const first=samples[0][0];
    await page.locator('#sampleSlider').focus();

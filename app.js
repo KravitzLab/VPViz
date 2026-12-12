@@ -403,14 +403,20 @@ function sampleSummaries(d,ids,g,v){
   const s=summarize(indices,v),sex=[...new Set(indices.map(i=>d.cells[i].sex).filter(Boolean))].sort().join('; ');
   return {sample,sex,gene:g,nuclei:s.n,detected:indices.reduce((sum,i)=>sum+Number(v[i]>0),0),detection_pct:s.pct,mean_expression:s.mean};
  });
- const p=document.createElement('p');p.textContent='Each row is one source sample/animal label. Summaries include zero counts and respect all selection filters. Sample labels are not necessarily independent animals. No inferential statistics are calculated. '+(unknown?unknown.toLocaleString()+' nuclei without a sample label are excluded.':'All selected nuclei have a sample label.');out.append(p);
+ out.className='sample-output';
+ const details='Each row is one source sample/animal label. Summaries include zero counts and respect all selection filters. Sample labels are not necessarily independent animals. No inferential statistics are calculated.';
+ if(unknown||!rows.length){const p=document.createElement('p');p.className='sample-warning';p.textContent=unknown.toLocaleString()+' nuclei without a sample label are excluded.';out.append(p);}
  if(!rows.length)return;
  const n=rows.reduce((s,r)=>s+r.nuclei,0),detected=rows.reduce((s,r)=>s+r.detected,0),avg=rows.reduce((s,r)=>s+r.detection_pct,0)/rows.length;
- const summary=document.createElement('p');summary.id='sample-summary';summary.textContent=rows.length+' sample labels · '+n.toLocaleString()+' nuclei · pooled detection '+(100*detected/n).toFixed(2)+'% · equal-sample mean detection '+avg.toFixed(2)+'%';out.append(summary);
- const c=canvas(g+' · Detection by sample (%)');c.height=Math.max(180,70+rows.length*26);
- const ctx=c.getContext('2d'),left=180,right=675,top=35;ctx.font='12px sans-serif';ctx.fillStyle=getComputedStyle(document.body).color;
- for(let j=0;j<=4;j++){const x=left+(right-left)*j/4;ctx.fillText(String(j*25)+'%',x-10,18)}
- rows.forEach((r,j)=>{const y=top+j*26;ctx.fillStyle=getComputedStyle(document.body).color;ctx.fillText(r.sample,5,y+12,left-12);ctx.fillStyle='#a99af2';ctx.fillRect(left,y,(right-left)*r.detection_pct/100,16)});
+ const summary=document.createElement('p');summary.id='sample-summary';summary.textContent=rows.length+' samples · '+n.toLocaleString()+' nuclei · pooled '+(100*detected/n).toFixed(2)+'% · sample mean '+avg.toFixed(2)+'%';summary.title=details;summary.tabIndex=0;summary.setAttribute('aria-description',details);out.append(summary);
+ const c=canvas(g+' · Detection by sample (%)',details);c.parentElement.classList.add('sample-chart');c.height=30+rows.length*19;
+ const ctx=c.getContext('2d');ctx.font='11px sans-serif';
+ const maxPct=rows.reduce((m,r)=>Math.max(m,r.detection_pct),0),limit=maxPct>0?maxPct*1.1:1;
+ c.dataset.axisMax=String(limit);
+ const left=Math.min(230,Math.max(38,rows.reduce((m,r)=>Math.max(m,ctx.measureText(r.sample).width),0)+14)),right=c.width-45,top=23,fg=getComputedStyle(document.body).color;
+ const format=p=>Number(p.toPrecision(3)).toString()+'%';
+ for(let j=0;j<=4;j++){const x=left+(right-left)*j/4;ctx.fillStyle=fg;ctx.textAlign='center';ctx.fillText(format(limit*j/4),x,12)}
+ rows.forEach((r,j)=>{const y=top+j*19,w=(right-left)*r.detection_pct/limit;ctx.textAlign='left';ctx.fillStyle=fg;ctx.fillText(r.sample,5,y+10,left-10);ctx.fillStyle='#a99af2';ctx.fillRect(left,y,w,12);ctx.fillStyle=fg;ctx.fillText(format(r.detection_pct),left+w+4,y+10)});
  table(rows);
 }
 const overlayPalette=['#777b8580','#e76f88','#4bc4dc','#d19bf5','#e9bb4c','#f39b58','#6bce98','#f1f1f1'];
