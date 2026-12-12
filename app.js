@@ -101,6 +101,10 @@ async function binary(path,id=data?.sourceDataset||selectedDataset()){const r=aw
 async function values(g){if(!g)throw Error('Gene not found');const d=data,store=cache;if(store.has(g))return store.get(g);if(d.encoding==='combined'||d.encoding==='u16-gzip'){let a;if(d.encoding==='combined'){a=new Float64Array(d.cells.length);const vectors=await Promise.all(d.parts.map(p=>decodeGene(p.d,p.lookup.get(g.toUpperCase()),p.id)));d.parts.forEach((p,i)=>a.set(vectors[i],p.offset))}else a=await decodeGene(d,d.genes.indexOf(g));if(store.size>=20)store.delete(store.keys().next().value);store.set(g,a);return a}const v=await json('genes/'+d.genes.indexOf(g)+'.json',d.sourceDataset);if(!Array.isArray(v.i)||!Array.isArray(v.v)||v.i.length!==v.v.length||new Set(v.i).size!==v.i.length)throw Error('Invalid gene data');const a=new Float64Array(d.cells.length);v.i.forEach((i,j)=>{if(!Number.isInteger(i)||i<0||i>=a.length||!Number.isFinite(v.v[j]))throw Error('Invalid gene entry');a[i]=v.v[j]});if(store.size>=20)store.delete(store.keys().next().value);store.set(g,a);return a}
 function summarize(ids,v){let sum=0,pos=0;for(const i of ids){sum+=v[i];pos+=v[i]>0}return {n:ids.length,mean:sum/ids.length,pct:100*pos/ids.length}}
 function canvas(title,details=''){const box=document.createElement('div'),h=document.createElement('h3');h.className='plot-title';h.textContent=title;if(details){h.title=details;h.tabIndex=0;h.setAttribute('aria-description',details);h.classList.add('has-details')}box.append(h);const c=document.createElement('canvas');c.width=700;c.height=500;box.append(c);out.append(box);return c}
+function hideClusterTooltips(except=null){out.querySelectorAll('.cluster-tooltip').forEach(t=>{if(t!==except)t.hidden=true})}
+document.addEventListener('scroll',()=>hideClusterTooltips(),true);
+window.addEventListener('resize',()=>hideClusterTooltips());
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hideClusterTooltips()});
 function scatter(c,ids,x,y,color){
  const ctx=c.getContext('2d'),d=data,points=ids.map(i=>({i,x:x(i),y:y(i),color:color(i)}));
  let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity;
@@ -110,17 +114,55 @@ function scatter(c,ids,x,y,color){
  const px=p=>20+660*(p.x-xmin)/sx*zoom+dx,py=p=>480-460*(p.y-ymin)/sy*zoom+dy;
  function draw(){ctx.clearRect(0,0,c.width,c.height);for(const p of points){const a=px(p),b=py(p);if(a<0||a>c.width||b<0||b>c.height)continue;ctx.fillStyle=p.color;ctx.fillRect(a,b,2.5,2.5)}}
  function redraw(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw()})}
- function coords(e){const r=c.getBoundingClientRect();return [(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]}
+ // Compare panels can contain a letterboxed bitmap. Use the displayed bitmap,
+ // not the element's border box, for pointer positions and hit distances.
+ function bitmapRect(){
+  const r=c.getBoundingClientRect(),style=getComputedStyle(c),size=name=>parseFloat(style[name])||0;
+  const leftInset=size('borderLeftWidth')+size('paddingLeft'),topInset=size('borderTopWidth')+size('paddingTop');
+  let width=r.width-leftInset-size('borderRightWidth')-size('paddingRight'),height=r.height-topInset-size('borderBottomWidth')-size('paddingBottom');
+  let left=r.left+leftInset,top=r.top+topInset;
+  if(style.objectFit==='contain'){
+   const scale=Math.min(width/c.width,height/c.height),w=c.width*scale,h=c.height*scale;
+   left+=(width-w)/2;top+=(height-h)/2;width=w;height=h;
+  }
+  return {left,top,width,height};
+ }
+ function coords(e,r=bitmapRect()){return [(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]}
+ const tooltip=document.createElement('div');tooltip.className='cluster-tooltip';tooltip.setAttribute('role','tooltip');tooltip.hidden=true;c.parentElement.append(tooltip);
+ function hideTooltip(){tooltip.hidden=true}
+ function showTooltip(point,e){
+  hideClusterTooltips(tooltip);const label=d.cells[point.i].cluster;if(tooltip.textContent!==label)tooltip.textContent=label;tooltip.hidden=false;
+  const gap=12,pad=8,viewWidth=document.documentElement.clientWidth,viewHeight=document.documentElement.clientHeight;
+  tooltip.style.maxWidth=Math.min(360,Math.max(0,viewWidth-2*pad))+'px';
+  const w=tooltip.offsetWidth,h=tooltip.offsetHeight;
+  let left=e.clientX+gap,top=e.clientY+gap;
+  if(left+w>viewWidth-pad)left=e.clientX-w-gap;
+  if(top+h>viewHeight-pad)top=e.clientY-h-gap;
+  tooltip.style.left=Math.max(pad,Math.min(left,viewWidth-w-pad))+'px';
+  tooltip.style.top=Math.max(pad,Math.min(top,viewHeight-h-pad))+'px';
+ }
  const tools=document.createElement('div');tools.className='plot-tools';
- const tip=document.createElement('small');tip.textContent='Scroll to zoom · drag to pan';tip.setAttribute('aria-live','off');
- const reset=document.createElement('button');reset.textContent='Reset view';reset.onclick=()=>{zoom=1;dx=dy=0;redraw()};
+ const tip=document.createElement('small');tip.textContent='Hover to name clusters · scroll to zoom · drag to pan';tip.setAttribute('aria-live','off');
+ const reset=document.createElement('button');reset.textContent='Reset view';reset.onclick=()=>{hideTooltip();zoom=1;dx=dy=0;redraw()};
  const save=document.createElement('button');save.textContent='PNG';save.onclick=()=>{const copy=document.createElement('canvas');copy.width=c.width;copy.height=c.height;const k=copy.getContext('2d');k.fillStyle=$('dark').checked?'#151515':'#ffffff';k.fillRect(0,0,copy.width,copy.height);k.drawImage(c,0,0);const a=document.createElement('a');a.download='VPViz-'+d.species+'-plot.png';a.href=copy.toDataURL('image/png');a.click()};
  tools.append(reset,save,tip);c.after(tools);
  c.style.cursor='grab';c.style.touchAction='none';
- c.addEventListener('wheel',e=>{e.preventDefault();const [a,b]=coords(e),next=Math.max(1,Math.min(30,zoom*Math.exp(-e.deltaY*.0015))),ratio=next/zoom;dx=a-20-(a-20-dx)*ratio;dy=b-480-(b-480-dy)*ratio;zoom=next;redraw()},{passive:false});
- c.onpointerdown=e=>{if(e.button!==0)return;drag=coords(e);c.setPointerCapture(e.pointerId);c.style.cursor='grabbing'};
- c.onpointerup=c.onpointercancel=()=>{drag=null;c.style.cursor='grab'};
- c.onpointermove=e=>{const [a,b]=coords(e);if(drag){dx+=a-drag[0];dy+=b-drag[1];drag=[a,b];redraw();return}let best=null,dist=49;for(const p of points){const q=(px(p)-a)**2+(py(p)-b)**2;if(q<dist){dist=q;best=p}}tip.textContent=best?d.cells[best.i].cluster+' · '+d.cells[best.i].id+' · x '+best.x.toFixed(2)+' · y '+best.y.toFixed(2):'Scroll to zoom · drag to pan'};
+ c.addEventListener('wheel',e=>{e.preventDefault();hideTooltip();const [a,b]=coords(e),next=Math.max(1,Math.min(30,zoom*Math.exp(-e.deltaY*.0015))),ratio=next/zoom;dx=a-20-(a-20-dx)*ratio;dy=b-480-(b-480-dy)*ratio;zoom=next;redraw()},{passive:false});
+ c.onpointerdown=e=>{if(e.button!==0)return;hideTooltip();drag=coords(e);c.setPointerCapture(e.pointerId);c.style.cursor='grabbing'};
+ c.onpointerup=c.onpointercancel=()=>{hideTooltip();drag=null;c.style.cursor='grab'};
+ c.onpointerleave=hideTooltip;
+ c.onpointermove=e=>{
+  const r=bitmapRect(),[a,b]=coords(e,r);
+  if(drag){hideTooltip();dx+=a-drag[0];dy+=b-drag[1];drag=[a,b];redraw();return}
+  if(a<0||a>c.width||b<0||b>c.height){hideTooltip();return}
+  let best=null,dist=100;const scaleX=r.width/c.width,scaleY=r.height/c.height;
+  for(const p of points){
+   const x=px(p),y=py(p);if(x<0||x>=c.width||y<0||y>=c.height)continue;
+   const q=((x+1.25-a)*scaleX)**2+((y+1.25-b)*scaleY)**2;
+   if(q<=dist){dist=q;best=p}
+  }
+  if(best)showTooltip(best,e);else hideTooltip();
+ };
  draw();
  return nextColor=>{for(const p of points)p.color=nextColor(p.i);redraw()};
 }
