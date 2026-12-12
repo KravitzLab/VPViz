@@ -54,7 +54,7 @@ Workspace: /workspace/scratch/39991be25aeb
 2. Copy fine-alignment-work/evidence/release_expected_counts.json to annotations/subclasses/release.json after confirming its schema matches tests/subclass-release.cjs.
 3. Preserve the detailed independent reports and fine-alignment-work/evidence/release_independent_vs_ui_validation.json.
 4. Upload the finished vpviz-ui/tools/subclass_alignment/ package, excluding work/ and __pycache__. It contains 34 files, 367,725 bytes.
-5. Upload the finished vpviz-ui/docs/subclass-alignment.md. Do not replace it with this abbreviated checkpoint.
+5. The full docs/subclass-alignment.md and tools/subclass_alignment/README.md were recovered exactly from prior tool content and are now preserved on this branch. The remaining 33 reproducibility-package files still need to be recovered from the original workspace.
 6. Run python3 tools/subclass_alignment/build_family_crosswalk.py --check and the actual release-integrity test; run final CI in both browsers; then fast-forward main with an expected-SHA lease, verify deployment, and check the live interface.
 
 ### Final packet SHA256 values
@@ -71,3 +71,7 @@ The four browser packets total 4,049,196 compressed bytes. Additional files pres
 The independent expected-count baseline SHA256 is 10cda7f9619d1001623832bbb9b8c9e15bf8179a782c3d20c40753ee0bc45101. Its original path is fine-alignment-work/evidence/release_expected_counts.json. The UI comparison report is fine-alignment-work/ui-release-counts.json.
 
 No mapping jobs remain. Recover and attach the completed files before considering any rerun.
+
+## Recovery update
+
+The direct file-transfer fallback also returned 409 environment_offline. No annotation file was saved by that attempt. The two recovered documentation files were read back and checked byte-for-byte: methods 18,710 bytes; reproduction README 17,925 bytes. Their preservation does not replace the still-required annotation uploads or final CI.
