@@ -391,6 +391,58 @@ async function findGenes(d,selected,seq){
   tr.cells[0].replaceChildren(button);
  }
 }
+let groupSamplesByExperiment=true;
+function sampleCI(values){
+ const n=values.length,mean=n?values.reduce((a,b)=>a+b,0)/n:null;
+ if(n<2)return {n,mean,low:null,high:null};
+ const critical=[0,12.706,4.303,3.182,2.776,2.571,2.447,2.365,2.306,2.262,2.228,2.201,2.179,2.160,2.145,2.131,2.120,2.110,2.101,2.093,2.086,2.080,2.074,2.069,2.064,2.060,2.056,2.052,2.048,2.045,2.042];
+ const df=n-1,z=1.959964,q=critical[df]||z+(z**3+z)/(4*df)+(5*z**5+16*z**3+3*z)/(96*df**2);
+ const half=q*Math.sqrt(values.reduce((s,x)=>s+(x-mean)**2,0)/(n-1)/n);
+ return {n,mean,low:mean-half,high:mean+half};
+}
+const sampleComparisonOrder=['mouse','ottenheimer_mouse','ottenheimer_rat','macaque','hmba_macaque','baboon','human'];
+const sampleComparisonLabels={mouse:'Mouse 1',ottenheimer_mouse:'Mouse 2',ottenheimer_rat:'Rat',macaque:'Macaque 1',hmba_macaque:'Macaque 2',baboon:'Baboon',human:'Human'};
+async function sampleComparison(panel,d,ids,g,v,seq){
+ const note=document.createElement('p');note.textContent='Loading experiments…';panel.append(note);
+ const state=Object.fromEntries(['majorClass','cluster','sex','sample','positive','negative'].map(key=>[key,$(key).value])),shared=useSharedClasses();
+ const available=new Set([...yangSpecies,...hmbaReady,...ottenheimerReady]);
+ // Dataset-local selections cannot be transferred by matching arbitrary sample or cluster names.
+ const localOnly=!!state.sample||(!shared&&!!state.cluster);
+ const selected=new Set(ids),results=await Promise.all(sampleComparisonOrder.filter(id=>available.has(id)).map(async id=>{
+  try{
+   const part=d.parts?.find(p=>p.id===id),current=d.sourceDataset===id;
+   let source,indices,vector;
+   if(part||current){source=part?part.d:d;indices=part?Array.from({length:source.cells.length},(_,i)=>i).filter(i=>selected.has(i+part.offset)):ids;vector=part?v.subarray(part.offset,part.offset+source.cells.length):v;}
+   else {
+    if(localOnly)return {id,reason:'Dataset-specific slice'};
+    source=await manifest(id);
+    const index=symbol=>{const hits=source.genes.map((x,i)=>x.toLowerCase()===symbol.toLowerCase()?i:-1).filter(i=>i>=0);return hits.length===1?hits[0]:-1};
+    const gi=index(g);if(gi<0)return {id,reason:'Gene unavailable or ambiguous'};
+    indices=source.cells.map((_,i)=>i).filter(i=>{const c=source.cells[i];return (!state.majorClass||populationClass(c,source)===state.majorClass)&&(!state.cluster||getAnnotationInfo(c,source).id===state.cluster)&&(!state.sex||String(c.sex)===state.sex)});
+    for(const [field,positive] of [['positive',true],['negative',false]])for(const symbol of [...new Set(state[field].split(',').map(x=>x.trim()).filter(Boolean))]){
+     const j=index(symbol);if(j<0)return {id,reason:'Slice gene unavailable: '+symbol};
+     const values=await decodeGene(source,j,id);indices=indices.filter(i=>(values[i]>0)===positive);
+    }
+    vector=await decodeGene(source,gi,id);
+   }
+   const groups=new Map();for(const i of indices){const label=String(source.cells[i].sample??'').trim();if(!label)continue;const key=id==='ottenheimer_rat'?'Pooled rat sample':label;const row=groups.get(key)||{n:0,detected:0};row.n++;row.detected+=Number(vector[i]>0);groups.set(key,row)}
+   const samples=[...groups.values()].map(r=>100*r.detected/r.n),ci=sampleCI(samples);
+   return {id,samples,...ci,reason:samples.length?'':'No labeled nuclei'};
+  }catch(e){return {id,reason:e.message||'Unavailable'}}
+ }));
+ if(seq!==epoch||!panel.isConnected)return;
+ panel.replaceChildren();const heading=document.createElement('h3');heading.textContent=g+' · Across species';panel.append(heading);
+ const detail=document.createElement('small');detail.textContent='Sample mean ± 95% CI';detail.title='Equal-weight sample-label means; Student t intervals for n ≥ 2. Sample labels may be pooled or non-independent. Rat technical libraries are combined into one pooled observation. Intervals are descriptive, not evidence of species differences. Gene symbols are not verified orthology.';detail.tabIndex=0;panel.append(detail);
+ const c=document.createElement('canvas');c.width=700;c.height=42+results.length*34;c.dataset.sampleComparison=JSON.stringify(results);panel.append(c);
+ const ctx=c.getContext('2d'),fg=getComputedStyle(document.body).color,left=112,right=655,limit=Math.max(1,...results.map(r=>r.high??r.mean??0))*1.1,x=v=>left+(right-left)*v/limit;
+ ctx.font='11px sans-serif';ctx.fillStyle=fg;ctx.textAlign='center';for(let j=0;j<=4;j++)ctx.fillText(Number((limit*j/4).toPrecision(3))+'%',x(limit*j/4),13);
+ for(const [j,r] of results.entries()){
+  const y=33+j*34;ctx.fillStyle=fg;ctx.textAlign='left';ctx.fillText(sampleComparisonLabels[r.id],5,y+4,103);
+  if(!r.samples?.length){ctx.fillText(r.reason||'Unavailable',left,y+4,right-left);continue}
+  ctx.strokeStyle=fg;ctx.lineWidth=1.5;if(r.low!==null){const lo=x(Math.max(0,r.low)),hi=x(r.high);ctx.beginPath();ctx.moveTo(lo,y);ctx.lineTo(hi,y);ctx.moveTo(lo,y-4);ctx.lineTo(lo,y+4);ctx.moveTo(hi,y-4);ctx.lineTo(hi,y+4);ctx.stroke()}
+  ctx.fillStyle='#a99af2';for(const [k,p] of r.samples.entries()){ctx.globalAlpha=.65;ctx.beginPath();ctx.arc(x(p),y+(k%3-1)*5,2.6,0,2*Math.PI);ctx.fill()}ctx.globalAlpha=1;ctx.beginPath();ctx.arc(x(r.mean),y,4.5,0,2*Math.PI);ctx.fill();ctx.fillStyle=fg;ctx.fillText('n='+r.n,right+4,y+4);
+ }
+}
 function sampleSummaries(d,ids,g,v){
  const groups=new Map();let unknown=0;
  for(const i of ids){
@@ -409,6 +461,8 @@ function sampleSummaries(d,ids,g,v){
  if(!rows.length)return;
  const n=rows.reduce((s,r)=>s+r.nuclei,0),detected=rows.reduce((s,r)=>s+r.detected,0),avg=rows.reduce((s,r)=>s+r.detection_pct,0)/rows.length;
  const summary=document.createElement('p');summary.id='sample-summary';summary.textContent=rows.length+' samples · '+n.toLocaleString()+' nuclei · pooled '+(100*detected/n).toFixed(2)+'% · sample mean '+avg.toFixed(2)+'%';summary.title=details;summary.tabIndex=0;summary.setAttribute('aria-description',details);out.append(summary);
+ const toggle=document.createElement('label');toggle.className='sample-group-switch';const check=document.createElement('input');check.type='checkbox';check.checked=groupSamplesByExperiment;check.onchange=()=>{groupSamplesByExperiment=check.checked;render()};toggle.append(check,document.createTextNode(' Group by experiment'));out.append(toggle);
+ if(groupSamplesByExperiment&&d.parts){const rank=new Map(sampleComparisonOrder.map((id,i)=>[id,i]));const sourceOf=sample=>d.parts.find(p=>sample.startsWith(p.prefix+' · '))?.id;rows.sort((a,b)=>(rank.get(sourceOf(a.sample))??99)-(rank.get(sourceOf(b.sample))??99)||a.sample.localeCompare(b.sample,undefined,{numeric:true}));}
  const c=canvas(g+' · Detection by sample (%)',details);c.parentElement.classList.add('sample-chart');c.height=30+rows.length*19;
  const ctx=c.getContext('2d');ctx.font='11px sans-serif';
  const maxPct=rows.reduce((m,r)=>Math.max(m,r.detection_pct),0),limit=maxPct>0?maxPct*1.1:1;
@@ -418,6 +472,7 @@ function sampleSummaries(d,ids,g,v){
  for(let j=0;j<=4;j++){const x=left+(right-left)*j/4;ctx.fillStyle=fg;ctx.textAlign='center';ctx.fillText(format(limit*j/4),x,12)}
  rows.forEach((r,j)=>{const y=top+j*19,w=(right-left)*r.detection_pct/limit;ctx.textAlign='left';ctx.fillStyle=fg;ctx.fillText(r.sample,5,y+10,left-10);ctx.fillStyle='#a99af2';ctx.fillRect(left,y,w,12);ctx.fillStyle=fg;ctx.fillText(format(r.detection_pct),left+w+4,y+10)});
  table(rows);
+ const leftPanel=document.createElement('div');leftPanel.className='sample-left-panel';while(out.firstChild)leftPanel.append(out.firstChild);const rightPanel=document.createElement('div');rightPanel.className='sample-right-panel';out.append(leftPanel,rightPanel);sampleComparison(rightPanel,d,ids,g,v,epoch);
 }
 const overlayPalette=['#777b8580','#e76f88','#4bc4dc','#d19bf5','#e9bb4c','#f39b58','#6bce98','#f1f1f1'];
 function expressionRange(max){
