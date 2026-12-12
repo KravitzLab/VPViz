@@ -22,6 +22,13 @@
    throw Error('Subclass annotations do not match this dataset. Use original clusters or refresh the page.');
   if(!Array.isArray(a.labels)||!Array.isArray(a.assignments)||!Array.isArray(a.support_fields)||!Array.isArray(a.support)||!Array.isArray(a.validation_codes)||!Array.isArray(a.validation_status)||[a.assignments,a.support,a.validation_status].some(v=>v.length!==d.cells.length))
    throw Error('Invalid subclass annotation structure.');
+  if((a.reason_codes||a.validation_reason)&&(!Array.isArray(a.reason_codes)||!Array.isArray(a.validation_reason)||a.validation_reason.length!==d.cells.length||a.reason_codes.some(v=>typeof v!=='string')))
+   throw Error('Invalid subclass validation reasons.');
+  if(a.reason_descriptions&&(!Array.isArray(a.reason_descriptions)||a.reason_descriptions.length!==a.reason_codes?.length||a.reason_descriptions.some(v=>typeof v!=='string')))
+   throw Error('Invalid subclass validation descriptions.');
+  const branchFields=['primary_family_min_bootstrap','secondary_family_min_bootstrap'];
+  for(const field of branchFields)if(a[field]!==undefined&&(!Array.isArray(a[field])||a[field].length!==d.cells.length||a[field].some(v=>v!==null&&(!Number.isFinite(v)||v<0||v>1))))
+   throw Error('Invalid subclass ancestor support.');
   const allowedLevels=new Set(['neighborhood','class','subclass','supertype','group','cluster']);
   const allowedSupport=new Set(['bootstrap_probability','aggregate_probability','avg_correlation']);
   for(const entry of a.labels){
@@ -32,6 +39,8 @@
   const cells=d.cells.map((c,i)=>{
    const index=a.assignments[i],code=a.validation_status[i],support=a.support[i];
    if(!Number.isInteger(index)||index<0||index>=a.labels.length||!Number.isInteger(code)||code<0||code>=a.validation_codes.length||!Array.isArray(support)||support.length!==a.support_fields.length)throw Error('Invalid per-nucleus subclass annotation.');
+   const reason=a.validation_reason?.[i];
+   if(reason!==undefined&&(!Number.isInteger(reason)||reason<0||reason>=a.reason_codes.length))throw Error('Invalid per-nucleus validation reason.');
    const levels=Object.fromEntries(Object.entries(a.labels[index].levels).map(([k,v])=>[k,{...v}]));
    support.forEach((value,j)=>{
     const [level,field]=a.support_fields[j];
@@ -40,7 +49,9 @@
     levels[level][field]=value;
    });
    return {...c,harmonized_mapping:{reference:a.reference,reference_release:a.reference_release,mapper_version:a.mapper_version,method:a.method,
-    levels,status:'reference prediction',validation_status:a.validation_codes[code],validation_policy:a.validation_policy}};
+    levels,status:'reference prediction',validation_status:a.validation_codes[code],validation_policy:a.validation_policy,
+    ...(reason!==undefined?{validation:{reason:a.reason_codes[reason],description:a.reason_descriptions?.[reason]||'',
+     ...Object.fromEntries(branchFields.filter(field=>a[field]).map(field=>[field,a[field][i]]))}}:{})}};
   });
   return {...d,cells,subclassAnnotationsReady:true};
  }

@@ -13,7 +13,9 @@ function sidecar(d){return {schema:1,source_dataset:d.sourceDataset,source_manif
   barcode_sha256:sha(d.cells.map(c=>c.id).join('\n')+'\n'),n_cells:2,reference:'HMBA_MACAQUE',reference_release:'20261031',mapper_version:'test',method:'Fixture',
   labels:[{levels:{subclass:{id:'sub-a',label:'Subclass A'},cluster:{id:'cl-a',label:'Cluster A'}}},{levels:{subclass:{id:'sub-b',label:'Subclass B'},cluster:{id:'cl-b',label:'Cluster B'}}}],
   assignments:[1,0],support_fields:[['subclass','bootstrap_probability'],['subclass','avg_correlation']],support:[[.85,.4],[1,.8]],
-  validation_codes:['pending','supported','unresolved'],validation_status:[1,2],validation_policy:{name:'Fixture policy'}};}
+  validation_codes:['pending','supported','unresolved'],validation_status:[1,2],validation_policy:{name:'Fixture policy'},
+  reason_codes:['supported','reference_family_disagreement'],reason_descriptions:['Supported by both references','The two reference families differ'],validation_reason:[0,1],
+  primary_family_min_bootstrap:[.8,1],secondary_family_min_bootstrap:[.9,.5]};}
 function runtime(payloads){
   const requests=[];
   const context={crypto:crypto.webcrypto,TextEncoder,Response,DecompressionStream,AbortSignal,
@@ -30,6 +32,10 @@ function runtime(payloads){
   assert.equal(prepared.cells[0].harmonized_mapping.levels.cluster.id,'cl-b');
   assert.equal(prepared.cells[0].harmonized_mapping.levels.subclass.bootstrap_probability,.85);
   assert.equal(prepared.cells[1].harmonized_mapping.validation_status,'unresolved');
+  assert.equal(prepared.cells[1].harmonized_mapping.validation.reason,'reference_family_disagreement');
+  assert.equal(prepared.cells[1].harmonized_mapping.validation.description,'The two reference families differ');
+  assert.equal(prepared.cells[0].harmonized_mapping.validation.primary_family_min_bootstrap,.8);
+  assert.equal(prepared.cells[1].harmonized_mapping.validation.secondary_family_min_bootstrap,.5);
   assert.equal(await api.prepare(d),prepared,'Cached derived data is reused');assert.equal(api.requests.length,1);
   assert.equal(await api.prepare(prepared),prepared);
   for(const [name,alter,pattern] of [
@@ -42,7 +48,11 @@ function runtime(payloads){
     ['support range',x=>x.support[0][0]=1.01,/support value/],
     ['correlation range',x=>x.support[0][1]=-1.1,/support value/],
     ['support shape',x=>x.support[0].pop(),/per-nucleus/],
-    ['support target',x=>x.support_fields[0][0]='invalid',/support field/]
+    ['support target',x=>x.support_fields[0][0]='invalid',/support field/],
+    ['reason range',x=>x.validation_reason[0]=99,/validation reason/],
+    ['reason descriptions',x=>x.reason_descriptions.pop(),/descriptions/],
+    ['ancestor support range',x=>x.primary_family_min_bootstrap[0]=1.1,/ancestor support/],
+    ['ancestor support length',x=>x.secondary_family_min_bootstrap.pop(),/ancestor support/]
   ]){
     const broken=structuredClone(a);alter(broken);
     await assert.rejects(runtime({mouse:broken}).prepare(d),pattern,name+' mismatch must fail closed');

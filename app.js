@@ -143,16 +143,19 @@ function downloadClassMap(){
   const support=level?info.support?.[level]:null,mapped=info.annotation_origin==='independently regenerated reference transfer'?c.harmonized_mapping:null;
   const evidence=support?.bootstrap_probability;
   const mappedReference=mapped?.levels?.cluster?.label||'',candidate=info.candidate_label||'';
-  const referenceModel=mapped?.reference||info.support?.reference||info.annotation_origin||'';
-  const key=JSON.stringify([source,original,reference,info.id,info.status||'',info.basis,info.detail||'',mappedReference,candidate,level]);
+  const referenceModel=mapped?.reference||info.support?.reference||info.annotation_origin||'',reason=info.support?.validation?.reason||'';
+  const key=JSON.stringify([source,original,reference,info.id,info.status||'',info.basis,info.detail||'',mappedReference,candidate,level,reason]);
   if(!map.has(key))map.set(key,{row:{source_dataset:source,original_cluster:original,reference_cluster:reference,shared_class:getBroadAnnotationInfo(c,data).label,
-   ...(useSubclassAlignment()?{aligned_subclass:info.label,alignment_status:info.status,candidate_subclass:candidate,reference_cluster_id:c.cluster_label||'',mapped_reference_cluster:mappedReference,mapped_reference_cluster_id:mapped?.levels?.cluster?.id||'',
-    reference_model:referenceModel,mapping_reference_release:mapped?.reference_release||(source.startsWith('ottenheimer_')?'20240831':info.reference_release||''),taxonomy_release:info.reference_release||(mapped?.reference==='WMB_MOUSE'?'20231215':mapped?.reference_release||''),mapper_version:mapped?.mapper_version||(source.startsWith('ottenheimer_')?'1.5.5':''),evidence_level:level,mapping_detail:info.detail||'',bootstrap_n:0,bootstrap_mean:'',bootstrap_min:'',bootstrap_max:''}:{}),
-   mapping_basis:info.basis,nuclei:0,annotation_scheme:annotationScheme()},supportN:0,supportSum:0,supportMin:1,supportMax:0});
+   ...(useSubclassAlignment()?{aligned_subclass:info.label,alignment_status:info.status,alignment_reason:reason,candidate_subclass:candidate,reference_cluster_id:c.cluster_label||'',mapped_reference_cluster:mappedReference,mapped_reference_cluster_id:mapped?.levels?.cluster?.id||'',
+    reference_model:referenceModel,mapping_reference_release:mapped?.reference_release||(source.startsWith('ottenheimer_')?'20240831':info.reference_release||''),taxonomy_release:info.reference_release||(mapped?.reference==='WMB_MOUSE'?'20231215':mapped?.reference_release||''),mapper_version:mapped?.mapper_version||(source.startsWith('ottenheimer_')?'1.5.5':''),evidence_level:level,mapping_detail:info.detail||'',bootstrap_n:0,bootstrap_mean:'',bootstrap_min:'',bootstrap_max:'',ancestor_bootstrap_n:0,ancestor_bootstrap_min:'',secondary_ancestor_bootstrap_min:''}:{}),
+   mapping_basis:info.basis,nuclei:0,annotation_scheme:annotationScheme()},supportN:0,supportSum:0,supportMin:1,supportMax:0,branchN:0,branchMin:1,secondaryN:0,secondaryMin:1});
   const entry=map.get(key);entry.row.nuclei++;
   if(Number.isFinite(evidence)){entry.supportN++;entry.supportSum+=evidence;entry.supportMin=Math.min(entry.supportMin,evidence);entry.supportMax=Math.max(entry.supportMax,evidence)}
+  const branch=info.support?.family_branch_min,secondary=info.support?.secondary_family_branch_min;
+  if(Number.isFinite(branch)){entry.branchN++;entry.branchMin=Math.min(entry.branchMin,branch)}
+  if(Number.isFinite(secondary)){entry.secondaryN++;entry.secondaryMin=Math.min(entry.secondaryMin,secondary)}
  }
- const rows=[...map.values()].map(e=>({...e.row,...(useSubclassAlignment()&&e.supportN?{bootstrap_n:e.supportN,bootstrap_mean:e.supportSum/e.supportN,bootstrap_min:e.supportMin,bootstrap_max:e.supportMax}:{})}));
+ const rows=[...map.values()].map(e=>({...e.row,...(useSubclassAlignment()&&e.supportN?{bootstrap_n:e.supportN,bootstrap_mean:e.supportSum/e.supportN,bootstrap_min:e.supportMin,bootstrap_max:e.supportMax}:{}),...(useSubclassAlignment()&&e.branchN?{ancestor_bootstrap_n:e.branchN,ancestor_bootstrap_min:e.branchMin}:{}),...(useSubclassAlignment()&&e.secondaryN?{secondary_ancestor_bootstrap_min:e.secondaryMin}:{})}));
  const keys=Object.keys(rows[0]),quote=x=>'"'+String(x??'').replace(/"/g,'""')+'"';
  const csv=[keys.map(quote).join(','),...rows.map(r=>keys.map(k=>quote(r[k])).join(','))].join('\n');
  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download=useSubclassAlignment()?'VPViz-subclass-alignment.csv':'VPViz-cell-class-map.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -160,6 +163,10 @@ function downloadClassMap(){
 function updateClusterOptions(d){
  const major=$('majorClass').value,cells=d.cells.filter(c=>!major||populationClass(c,d)===major);
  const label=document.querySelector('label[for="cluster"]');label.textContent=useSubclassAlignment()?'Aligned subclass (optional)':useAlignedAnnotations()?'Cell class (optional)':'Original cluster (optional)';
+ $('sharedClassNote').hidden=!useAlignedAnnotations();
+ $('sharedClassNote').querySelector('summary').textContent=useSubclassAlignment()?'How subclasses are aligned':'How classes are assigned';
+ $('classMappingDescription').textContent=useSubclassAlignment()?VPVizCellSubclasses.description:'Broad groups use the source annotations. Ottenheimer transmitter groups use Allen fine-cluster annotations. Cholinergic groups can include cotransmission; shared names do not establish fine cell-type homology.';
+ $('classMappingMethods').href='https://github.com/KravitzLab/VPViz/blob/main/docs/'+(useSubclassAlignment()?'subclass-alignment.md':'shared-cell-classes.md');
  $('cluster').disabled=useSubclassAlignment()&&!VPVizSubclassMappings.isReady(d);
  if($('cluster').disabled){$('cluster').innerHTML='<option value="">Loading subclasses…</option>';return;}
  if(useAlignedAnnotations()){
@@ -169,9 +176,6 @@ function updateClusterOptions(d){
   const labels=[...new Set(cells.map(c=>c.cluster))].sort();
   $('cluster').innerHTML='<option value="">All</option>'+labels.map(g=>'<option>'+esc(g)+'</option>').join('');
  }
- $('sharedClassNote').hidden=!useAlignedAnnotations();
- $('sharedClassNote').querySelector('summary').textContent=useSubclassAlignment()?'How subclasses are aligned':'How classes are assigned';
- $('classMappingDescription').textContent=useSubclassAlignment()?VPVizCellSubclasses.description:'Broad groups use the source annotations. Ottenheimer transmitter groups use Allen fine-cluster annotations. Cholinergic groups can include cotransmission; shared names do not establish fine cell-type homology.';
 }
 async function load(){
  const seq=++loadEpoch;++epoch;data=null;cache=new Map();out.innerHTML='';status.textContent='Downloading nucleus annotations…';
@@ -240,7 +244,7 @@ function scatter(c,ids,x,y,color){
  const tooltip=document.createElement('div');tooltip.className='cluster-tooltip';tooltip.setAttribute('role','tooltip');tooltip.hidden=true;c.parentElement.append(tooltip);
  function hideTooltip(){tooltip.hidden=true}
  function showTooltip(point,e){
-  hideClusterTooltips(tooltip);const cell=d.cells[point.i],info=shared?getAnnotationInfo(cell,d):null,label=shared?info.label+'\nOriginal: '+cell.cluster+(useSubclassAlignment()?'\n'+info.status+(info.detail?'\n'+info.detail:''):''):cell.cluster;if(tooltip.textContent!==label)tooltip.textContent=label;tooltip.hidden=false;
+  hideClusterTooltips(tooltip);const cell=d.cells[point.i],info=shared?getAnnotationInfo(cell,d):null,label=shared?info.label+'\nOriginal: '+cell.cluster+(useSubclassAlignment()?'\n'+info.status+(info.status==='unresolved'&&info.candidate_label?'\nCandidate: '+info.candidate_label:'')+(info.support?.validation?.reason?'\n'+(info.support.validation.description||info.support.validation.reason.replace(/_/g,' ')):'')+(info.detail?'\n'+info.detail:''):''):cell.cluster;if(tooltip.textContent!==label)tooltip.textContent=label;tooltip.hidden=false;
   const gap=12,pad=8,viewWidth=document.documentElement.clientWidth,viewHeight=document.documentElement.clientHeight;
   tooltip.style.maxWidth=Math.min(360,Math.max(0,viewWidth-2*pad))+'px';
   const w=tooltip.offsetWidth,h=tooltip.offsetHeight;
