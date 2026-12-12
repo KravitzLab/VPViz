@@ -43,3 +43,7 @@ Study checkboxes are staged for the Allen HMBA human VeP dataset (CC BY-NC 4.0).
 Human integration validation: 25,455 nuclei from five donors, 16,630 aligned genes and 52 groups. Human-specific raw count, study selection, and four-column regression tests run when the verified data release is available. Find genes restricts references to the study/studies represented in the selection; no statistical inference is implied.
 
 Production data hosts are independent: Yang/Fang `/VPViz-data/data/`, Allen human `/VPViz-HMBA/data/`. The optional human release marker is fetched from the HMBA host. The original data remain available if the optional host is not yet published. Local development can use one `data/` root for both.
+
+## Versioning
+
+Update the visible version in `index.html` with every user-facing release. Use MAJOR.MINOR.PATCH: major for breaking changes, minor for backward-compatible features or new datasets, patch for fixes and small UI improvements. Include the version bump in the same commit as the change whenever possible.
