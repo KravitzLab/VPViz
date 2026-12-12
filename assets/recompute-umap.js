@@ -11,9 +11,17 @@ globalThis.VPVizUMAP = (() => {
     let selection = null, result = null, active = null, serial = 0, visible = true, message = '';
     const sources = d => d.parts || [{id: d.sourceDataset, d, offset: 0, label: options.label(d.sourceDataset)}];
     const eligible = () => selection ? sources(selection.d).map(p => ({...p, ids: selection.ids.filter(i => i >= p.offset && i < p.offset + p.d.cells.length)})).filter(p => p.ids.length >= 3) : [];
+    // Relative work proxy; calibrated from completed fits on this browser.
+    const work = n => n * (Math.log2(n) + (n > 10000 ? 200 : 500) / 10);
+    let rate = null;
+    try { const saved = Number(localStorage.getItem('vpviz-umap-ms-per-work-v1')); if (saved > 0 && Number.isFinite(saved)) rate = saved; } catch {}
+    const duration = ms => ms < 60000 ? '~' + Math.max(1, Math.round(ms / 1000)) + ' sec' : '~' + Math.max(1, Math.round(ms / 6000) / 10) + ' min';
     function update() {
       controls.hidden = !visible;
-      run.disabled = !!active || !selection?.ready || !eligible().length || typeof Worker === 'undefined';
+      const parts = eligible(), estimate = parts.reduce((sum, p) => sum + work(p.ids.length), 0) * (rate ?? 0.1);
+      run.disabled = !!active || !selection?.ready || !parts.length || typeof Worker === 'undefined';
+      run.textContent = active ? 'Recomputing UMAP…' : 'Recompute UMAP' + (selection?.ready && parts.length ? ' · ' + duration(estimate) : '');
+      run.title = rate === null ? 'Rough initial estimate; actual time depends on hardware and feature downloads.' : 'Estimated from previous fits on this browser; downloads may add time.';
       restore.hidden = !result;
       restore.disabled = !!active;
       cancel.hidden = !active;
@@ -60,6 +68,7 @@ globalThis.VPVizUMAP = (() => {
           const worker = new Worker(new URL('assets/umap-worker.js', document.baseURI));
           job.worker = worker;
           worker.onerror = () => {worker.terminate(); reject(Error('The UMAP worker could not run. Reload the page and try again.'));};
+          const started = performance.now();
           worker.onmessage = event => {
             if (!current(job)) return;
             const value = event.data;
@@ -69,6 +78,11 @@ globalThis.VPVizUMAP = (() => {
             } else if (value.type === 'complete') {
               worker.terminate(); job.worker = null; job.reject = null;
               if (!(value.coordinates instanceof Float32Array) || value.coordinates.length !== part.ids.length * 2 || value.coordinates.some(x => !Number.isFinite(x))) {reject(Error('UMAP returned invalid coordinates.')); return;}
+              const observed = (performance.now() - started) / work(part.ids.length);
+              if (part.ids.length >= 500 && Number.isFinite(observed) && observed > 0) {
+                rate = rate === null ? observed : 0.7 * rate + 0.3 * observed;
+                try { localStorage.setItem('vpviz-umap-ms-per-work-v1', String(rate)); } catch {}
+              }
               resolve(value);
             } else if (value.type === 'error') {
               worker.terminate(); job.worker = null; job.reject = null;
