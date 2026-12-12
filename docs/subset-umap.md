@@ -26,8 +26,7 @@ layout does not establish a new cell type.
 
 UMAP uses the vendored [UMAP-JS 1.4.0](https://github.com/PAIR-code/umap-js)
 implementation, Euclidean distance, min_dist 0.3, seed 42, and 30 neighbors
-(reduced to selected cell count minus one when necessary). Fits use 500 epochs
-for at most 10,000 selected nuclei and 200 epochs for larger selections. A fixed
+(reduced to selected cell count minus one when necessary). Fast (default) uses 200 epochs; Full uses 500 epochs. Both retain every selected nucleus. The runtime estimate is heuristic until calibrated on the browser, and the optimization-stage remaining time is extrapolated from completed epochs. A fixed
 seed and unchanged inputs reproduce the layout. Source datasets may have used a
 different UMAP implementation or preprocessing, so a full-dataset browser fit
 need not reproduce their supplied coordinates.

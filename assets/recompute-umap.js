@@ -12,7 +12,8 @@ globalThis.VPVizUMAP = (() => {
     const sources = d => d.parts || [{id: d.sourceDataset, d, offset: 0, label: options.label(d.sourceDataset)}];
     const eligible = () => selection ? sources(selection.d).map(p => ({...p, ids: selection.ids.filter(i => i >= p.offset && i < p.offset + p.d.cells.length)})).filter(p => p.ids.length >= 3) : [];
     // Relative work proxy; calibrated from completed fits on this browser.
-    const work = n => n * (Math.log2(n) + (n > 10000 ? 200 : 500) / 10);
+    const quality = document.getElementById('umapQuality');
+    const work = (n, mode = quality.value) => n * (Math.log2(n) + (mode === 'full' ? 500 : 200) / 10);
     let rate = null;
     try { const saved = Number(localStorage.getItem('vpviz-umap-ms-per-work-v1')); if (saved > 0 && Number.isFinite(saved)) rate = saved; } catch {}
     const duration = ms => ms < 60000 ? '~' + Math.max(1, Math.round(ms / 1000)) + ' sec' : '~' + Math.max(1, Math.round(ms / 6000) / 10) + ' min';
@@ -22,6 +23,7 @@ globalThis.VPVizUMAP = (() => {
       run.disabled = !!active || !selection?.ready || !parts.length || typeof Worker === 'undefined';
       run.textContent = active ? 'Recomputing UMAP…' : 'Recompute UMAP' + (selection?.ready && parts.length ? ' · ' + duration(estimate) : '');
       run.title = rate === null ? 'Rough initial estimate; actual time depends on hardware and feature downloads.' : 'Estimated from previous fits on this browser; downloads may add time.';
+      quality.disabled = !!active;
       restore.hidden = !result;
       restore.disabled = !!active;
       cancel.hidden = !active;
@@ -73,7 +75,7 @@ globalThis.VPVizUMAP = (() => {
             if (!current(job)) return;
             const value = event.data;
             if (value.type === 'progress') {
-              message = (total > 1 ? part.label + ' (' + (index + 1) + '/' + total + ') · ' : '') + value.stage + (value.progress ? ' · ' + Math.round(value.progress * 100) + '%' : '…');
+              message = (total > 1 ? part.label + ' (' + (index + 1) + '/' + total + ') · ' : '') + value.stage + (value.progress ? ' · ' + Math.round(value.progress * 100) + '%'+ (value.progress < 1 && value.elapsedMs > 0 ? ' · '+duration(value.elapsedMs * (1/value.progress-1))+' remaining (optimization)' : '') : '…');
               update();
             } else if (value.type === 'complete') {
               worker.terminate(); job.worker = null; job.reject = null;
@@ -89,14 +91,14 @@ globalThis.VPVizUMAP = (() => {
               reject(Error(value.message));
             }
           };
-          worker.postMessage({datasetId: part.id, nCells: part.d.cells.length, indices: part.ids.map(i => i - part.offset), cellIdsHash, sourceManifestHash: part.d.sourceManifestSHA256, featureURL: new URL(options.featureURL(part.id), document.baseURI).href});
+          worker.postMessage({datasetId: part.id, nCells: part.d.cells.length, indices: part.ids.map(i => i - part.offset), cellIdsHash, sourceManifestHash: part.d.sourceManifestSHA256, quality: job.quality, featureURL: new URL(options.featureURL(part.id), document.baseURI).href});
         } catch (error) {reject(error);}
       });
     }
     async function recompute() {
       if (run.disabled || !selection || options.data() !== selection.d || options.signature() !== selection.signature) return;
       const parts = eligible();
-      const job = {d: selection.d, signature: selection.signature, serial: ++serial, worker: null, reject: null};
+      const job = {d: selection.d, signature: selection.signature, serial: ++serial, quality: quality.value, worker: null, reject: null};
       active = job; message = 'Preparing UMAP…'; update();
       try {
         const coordinates = new Map(), details = new Map();
@@ -118,6 +120,7 @@ globalThis.VPVizUMAP = (() => {
         update();
       }
     }
+    quality.onchange = update;
     run.onclick = recompute;
     cancel.onclick = () => stop('UMAP cancelled.');
     restore.onclick = () => {stop(); result = null; message = 'Original UMAP restored.'; update(); options.render();};
@@ -125,7 +128,7 @@ globalThis.VPVizUMAP = (() => {
     function description(d, sourceId = d.sourceDataset) {
       const part = d.parts?.find(p => p.id === sourceId)?.d || d, fitted = result?.d === d ? result.details.get(sourceId) : null;
       if (!fitted) return part.embedding || 'Published cell annotations; embedding coordinates as supplied';
-      return 'Subset UMAP: selected nuclei fitted using ' + fitted.nComponents + ' full-dataset expression PCs (' + (fitted.normalization || 'log1p(CP10K)') + '); ' + fitted.nNeighbors + ' neighbors, min_dist 0.3, seed 42. PCA is retained from the full dataset; cell labels are unchanged. Each study is fitted separately.';
+      return 'Subset UMAP: selected nuclei fitted using ' + fitted.nComponents + ' full-dataset expression PCs (' + (fitted.normalization || 'log1p(CP10K)') + '); ' + fitted.nNeighbors + ' neighbors, ' + fitted.nEpochs + ' epochs, min_dist 0.3, seed 42. PCA is retained from the full dataset; cell labels are unchanged. Each study is fitted separately.';
     }
     update();
     return {begin, sync, clear: () => {stop(); selection = result = null; update();}, show: value => {visible = value; update();}, x: (d, i) => coordinate(d, i, 0), y: (d, i) => coordinate(d, i, 1), description};

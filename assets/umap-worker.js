@@ -50,13 +50,14 @@ self.onmessage = async event => {
     const job = event.data;
     postMessage({type: 'progress', stage: 'Loading expression features', progress: 0});
     const {meta, rows} = await loadFeatures(job);
-    const nNeighbors = Math.min(30, rows.length - 1), nEpochs = rows.length > 10000 ? 200 : 500;
+    const nNeighbors = Math.min(30, rows.length - 1), nEpochs = job.quality === 'fast' ? 200 : job.quality === 'full' ? 500 : rows.length > 10000 ? 200 : 500;
     postMessage({type: 'progress', stage: 'Finding neighbors', progress: 0});
     const model = new UMAP.UMAP({nComponents: 2, nNeighbors, minDist: 0.3, nEpochs, random: seededRandom(42)});
     const epochs = model.initializeFit(rows);
+    const optimizationStarted = performance.now();
     for (let i = 0; i < epochs; i++) {
       model.step();
-      if (i % 10 === 0 || i === epochs - 1) postMessage({type: 'progress', stage: 'Optimizing UMAP', progress: (i + 1) / epochs});
+      if (i % 10 === 0 || i === epochs - 1) postMessage({type: 'progress', stage: 'Optimizing UMAP', progress: (i + 1) / epochs, elapsedMs: performance.now() - optimizationStarted});
     }
     const embedding = model.getEmbedding();
     if (embedding.length !== rows.length || embedding.some(row => row.length !== 2 || row.some(x => !Number.isFinite(x)))) throw Error('UMAP did not produce valid coordinates.');
