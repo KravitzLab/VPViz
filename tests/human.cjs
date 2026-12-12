@@ -26,6 +26,18 @@ const root=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    const raw=zlib.gunzipSync(fs.readFileSync(root+'human/genes/'+d.genes.indexOf(gene)+'.bin.gz'));
    assert.equal(rows.reduce((s,r)=>s+Number(r[2]),0),25455);
    assert.equal(Math.round(rows.reduce((s,r)=>s+Number(r[2])*Number(r[4])/100,0)),raw.length/4);
+   // Independently counted from the released Allen HMBA Class/Subclass annotations.
+   for(const [klass,count] of [
+    ['Oligodendrocytes',6420],['Oligodendrocyte precursor cells',918],
+    ['Astrocytes',4177],['Ependymal / choroid plexus cells',3],
+    ['Endothelial cells',159],['Other vascular cells',223]
+   ]){
+    await page.locator('#majorClass').selectOption({label:klass});
+    await page.waitForFunction(n=>document.querySelector('#status').textContent.startsWith('human · '+n.toLocaleString()+' nuclei'),count);
+    assert.equal(await page.locator('#output tbody tr').evaluateAll(rs=>rs.reduce((n,r)=>n+Number(r.cells[2].textContent),0)),count,klass);
+   }
+   await page.locator('#majorClass').selectOption('');
+   await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('human · 25,455 nuclei'));
    await page.getByRole('button',{name:'UMAP',exact:true}).click();
    await page.getByRole('button',{name:'Compare',exact:true}).click();
    await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Compare · 170,851 nuclei')&&document.querySelectorAll('.compare-tile canvas').length===8,{},{timeout:60000});
@@ -35,6 +47,11 @@ const root=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    assert.match(await page.locator('#status').getAttribute('title'),/study-specific/);
    const mapping=await page.evaluate(()=>[...compareClusterColors(data).mappings].filter(([key])=>key.startsWith('human · ')).map(([,m])=>m));
    assert(mapping.length===52&&mapping.every(m=>!m.mouse));
+   await page.locator('#majorClass').selectOption({label:'Oligodendrocytes'});
+   await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Compare · 53,344 nuclei'));
+   await page.locator('#majorClass').selectOption('');
+   await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Compare · 170,851 nuclei'));
+
    await page.getByRole('button',{name:'Dot plot',exact:true}).click();
    await page.waitForFunction(()=>document.querySelectorAll('.comparison-chart-column canvas').length===4,{},{timeout:60000});
    assert.equal(new Set(await page.locator('.comparison-chart-column canvas').evaluateAll(es=>es.map(e=>e.dataset.colorMax))).size,1);
@@ -52,7 +69,7 @@ const root=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    await page.locator('#study-hmba').uncheck();
    await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('mouse · 38,130 nuclei')&&document.querySelectorAll('#output canvas').length===2,{},{timeout:60000});
    assert.deepEqual(errors,[]);
-   console.log(engine.name()+': human raw Drd2 counts, study selection, four-species UMAP/dot/violin, and original dataset restoration passed');
+   console.log(engine.name()+': human class counts, raw Drd2 counts, study selection, four-species UMAP/dot/violin, and original dataset restoration passed');
   }finally{await browser.close()}
  }
 })().catch(e=>{console.error(e);process.exit(1)});

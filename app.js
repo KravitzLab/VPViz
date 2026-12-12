@@ -49,9 +49,19 @@ async function decodeGene(d,idx,species){
  for(let j=0;j<n;j++){const i=view.getUint16(j*2,true),x=view.getUint16((n+j)*2,true);if(i<=last||i>=a.length||x===0||!(d.totals[i]>0)||x>d.totals[i])throw Error('Invalid gene entry');a[i]=Math.log1p(x*10000/d.totals[i]);last=i}
  return a;
 }
+// HMBA combines several major classes at the Class level. Keep source
+// annotations intact and use the Subclass only to split those mixed classes.
+const mixedCellClasses=new Map([
+ ['astro epen',new Map([['astrocyte','Astrocytes'],['ependymal','Ependymal / choroid plexus cells']])],
+ ['opc oligo',new Map([['opc','Oligodendrocyte precursor cells'],['cop','Oligodendrocyte precursor cells'],['oligodendrocyte','Oligodendrocytes']])],
+ ['vascular',new Map([['endo','Endothelial cells'],['pericyte','Other vascular cells'],['smc','Other vascular cells'],['vlmc','Other vascular cells']])]
+]);
 // Shared broad classes use source annotations, not inferred marker expression.
 function majorCellClass(c){
- const label=String(c.celltype||'').toLowerCase().replace(/[_-]/g,' ');
+ const label=String(c.celltype||'').trim().toLowerCase().replace(/[_-]/g,' ');
+ const subclass=String(c.neuronal_celltype||'').trim().toLowerCase();
+ if(mixedCellClasses.has(label)&&(label!=='vascular'||c.study==='HMBA'))
+  return mixedCellClasses.get(label).get(subclass)||'Other / unclassified';
  if(/astro/.test(label))return 'Astrocytes';
  if(/microgl|macrophag|immune/.test(label))return 'Microglia / immune';
  if(/oligo.*precursor|\bopc\b/.test(label))return 'Oligodendrocyte precursor cells';
