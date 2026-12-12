@@ -605,7 +605,7 @@ function refreshStudies(){
  sourceSpecies=['mouse','rat','macaque','baboon','human'].filter(species=>sourceDatasets.some(id=>datasetSources[id].species===species));
  speciesNames=tileOrder.filter(id=>sourceDatasets.includes(id)||(id==='harmonized'&&sourceDatasets.length>1));
  speciesSlider.max=String(speciesNames.length-1);speciesSlider.disabled=speciesNames.length===1;
- tileGrid.style.setProperty('--species-columns',Math.min(4,speciesNames.length));
+ tileGrid.style.setProperty('--species-columns',Math.min(5,speciesNames.length));
  document.querySelectorAll('.species-stops button[data-species]').forEach(button=>button.hidden=!speciesNames.includes(button.dataset.species));
  const current=$('species').value==='harmonized'?'harmonized':selectedDataset();
  const next=speciesNames.includes(current)?current:speciesNames[0];
@@ -674,6 +674,9 @@ $('species').onchange=()=>{syncDatasetPicker();syncSpeciesPicker();load()};
 $('datasetStudy').onchange=()=>{syncSpeciesPicker();load()};
 $('annotationScheme').onchange=()=>{hideClusterTooltips();$('cluster').value='';if(data){updatePopulationOptions(data);updateClusterOptions(data)}render()};
 $('downloadClassMap').onclick=downloadClassMap;
+$('openClassHelp').onclick=()=>{$('downloadClassMap').disabled=!data;$('classHelpDialog').showModal()};
+$('closeClassHelp').onclick=()=>$('classHelpDialog').close();
+$('classHelpDialog').addEventListener('click',e=>{if(e.target!==$('classHelpDialog'))return;const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close()});
 speciesSlider.oninput=()=>{const name=speciesNames[Number(speciesSlider.value)];speciesSlider.setAttribute('aria-valuetext',tileLabels[name]||name)};
 speciesSlider.onchange=()=>chooseSpecies(speciesNames[Number(speciesSlider.value)]);
 document.querySelectorAll('.species-stops button[data-species]').forEach(b=>b.onclick=()=>chooseSpecies(b.dataset.species));
