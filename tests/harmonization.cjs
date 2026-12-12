@@ -182,7 +182,8 @@ async function checkSharedClasses(browser, origin, engineName) {
     await page.locator('#cluster').selectOption('gaba');
     await page.getByRole('button', {name: 'Find genes', exact: true}).click();
     await page.locator('#discovery-scope').selectOption('genome');
-    await page.waitForFunction(() => [...document.querySelectorAll('#output tbody tr')].some(r => r.cells[0].textContent === 'Drd2'));
+    await page.waitForFunction(() => document.querySelector('#genome-results') &&
+      [...document.querySelectorAll('#output tbody tr')].some(r => r.cells[0].textContent === 'Drd2'));
     const discovered = (await tableRows(page)).find(r => r.gene === 'Drd2');
     const a = expectedSummary('mouse', [0, 1, 2, 3]), b = expectedSummary('mouse', [4, 5, 6]);
     assert.equal(Number(discovered.selected_n), 4); assert.equal(Number(discovered.reference_n), 3);
@@ -198,7 +199,11 @@ async function checkSharedClasses(browser, origin, engineName) {
     await page.locator('#datasetStudy').selectOption('ottenheimer_mouse'); await settled(page);
     await page.locator('#cluster').selectOption('chol');
     await page.getByRole('button', {name: 'Find genes', exact: true}).click();
-    await page.locator('#discovery-scope').selectOption('genome'); await settled(page);
+    await page.locator('#discovery-scope').selectOption('genome');
+    // Find genes reports "nuclei selected" before its asynchronous summary
+    // request completes. Wait for a finished result or handled error instead.
+    await page.waitForFunction(() => document.querySelector('#status button') ||
+      /genes compared/.test(document.querySelector('#status').textContent));
     assert.match(await page.locator('#status').innerText(), /complete|partial|split|whole/i,
       'A shared class splitting an original population cannot use whole-population summaries');
     assert.equal(await page.locator('#output tbody tr').count(), 0, 'Split population produces no misleading discovery result');
