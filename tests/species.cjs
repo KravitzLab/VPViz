@@ -60,15 +60,15 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
    assert.deepEqual(await ranges.evaluateAll(es=>es.map(e=>e.value)),['1000']);
    const order=await page.locator('.compare-tile').evaluateAll(els=>els.map(e=>e.dataset.row+':'+e.dataset.species));
    assert.deepEqual(order,['clusters:mouse','clusters:macaque','clusters:baboon','expression:mouse','expression:macaque','expression:baboon']);
-   assert.equal(await page.locator('#output').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),4);
+   assert.equal(await page.locator('#output').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),3);
    assert(await page.locator('#output').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
    assert.equal(await page.locator('.compare-cluster-key').count(),3);
    assert.equal(await page.locator('.shared-expression-toolbar .gene-legend').count(),1);
    const plotOverlay=await page.locator('.compare-tile[data-row="clusters"]').first().evaluate(e=>{const c=e.querySelector('canvas').getBoundingClientRect(),h=e.querySelector('.plot-header').getBoundingClientRect();return h.top>=c.top&&h.bottom<=c.bottom&&h.left>=c.left&&h.right<=c.right});assert(plotOverlay,'Plot title and PNG controls are inside the canvas bounds');
    assert.equal(await page.locator('.umap-navigation-hint').count(),1);
-   assert.match(await page.locator('.umap-navigation-hint').innerText(),/Double-click\s+to reset/);
+   assert.match(await page.locator('.umap-navigation-hint').innerText(),/Double-click to reset zoom/);
    assert.equal(await page.locator('.expression-axis-label').innerText(),'Expression');
-   assert(await page.locator('.expression-range.vertical').evaluate(e=>e.clientHeight>e.clientWidth));
+   assert(await page.locator('.expression-range').evaluate(e=>e.clientWidth>e.clientHeight));
    for(const row of ['clusters','expression']){const tops=await page.locator('.compare-tile[data-row="'+row+'"] canvas').evaluateAll(es=>es.map(e=>e.getBoundingClientRect().top));assert(Math.max(...tops)-Math.min(...tops)<1,'UMAP canvases align within each row');}
    const mapping=await page.evaluate(()=>{const result=compareClusterColors(data);return [...result.mappings].map(([group,m])=>({...m,group,color:result.colors.get(group)}))});
    const mouseColors=new Map(mapping.filter(m=>m.group.startsWith('mouse · ')).map(m=>[m.label,m.color]));

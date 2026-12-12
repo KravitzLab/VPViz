@@ -48,7 +48,7 @@ const root=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    await page.getByRole('button',{name:'UMAP',exact:true}).click();
    await page.getByRole('button',{name:'Compare',exact:true}).click();
    await page.waitForFunction(({n,k})=>document.querySelector('#status').textContent.startsWith('Compare · '+n.toLocaleString()+' nuclei')&&document.querySelectorAll('.compare-tile canvas').length===k,{n:combinedCount,k:sourceIds.length*2},{timeout:60000});
-   assert.equal(await page.locator('#output').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),sourceIds.length+1);
+   assert.equal(await page.locator('#output').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),sourceIds.length);
    const order=await page.locator('.compare-tile').evaluateAll(es=>es.map(e=>e.dataset.row+':'+e.dataset.species));
    assert.deepEqual(order,['clusters','expression'].flatMap(row=>sourceIds.map(id=>row+':'+id)));
    assert.match(await page.locator('#status').getAttribute('title'),/study-specific/);
