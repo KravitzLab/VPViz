@@ -223,6 +223,16 @@ async function checkSharedClasses(browser, origin, engineName) {
     }
     assert.equal(new Set(combined.cells.filter(c => c.type === 'gaba').map(c => c.color)).size, 1,
       'Shared classes have the same color in different datasets');
+    await page.getByRole('button', {name: 'UMAP', exact: true}).click(); await settled(page);
+    await page.locator('.shared-compare-legend').waitFor({state:'visible'});
+    const legend=await page.locator('.shared-compare-legend [data-class-id]').evaluateAll(es=>es.map(e=>({id:e.dataset.classId,label:e.textContent})));
+    assert.equal(legend.length,new Set(legend.map(e=>e.id)).size,'One legend entry per shared class, not per dataset');
+    assert.deepEqual(legend.map(e=>e.id).sort(),[...new Set(combined.cells.map(c=>c.type))].sort(),'Legend covers all displayed classes');
+    assert.equal(await page.locator('.compare-cluster-key').count(),0);
+    await page.locator('#cluster').selectOption('gaba'); await settled(page);
+    await page.waitForFunction(()=>document.querySelectorAll('.shared-compare-legend [data-class-id]').length===1);
+    assert.equal(await page.locator('.shared-compare-legend [data-class-id]').getAttribute('data-class-id'),'gaba');
+    await page.locator('#cluster').selectOption(''); await settled(page);
     const prefix = id => combined.parts.find(p => p.id === id).prefix + ' · ';
     rows = await dataTab(page);
     assertSummary(rows.find(r => r.group === prefix('mouse') + sharedLabels.gaba), a, 'Yang mouse stays separate');

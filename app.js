@@ -446,8 +446,9 @@ function combinedUMAP(d,ids,g,v,colors,overlayGenes,overlayVectors){
  }
  if(useSharedClasses()){
   const key=document.createElement('div');key.className='legend shared-compare-legend';key.setAttribute('aria-label','Shared cell class legend');
-  for(const group of orderedAnnotationGroups([...new Set(ids.map(i=>getAnnotationGroup(d.cells[i],d)))])){
-   const item=document.createElement('span'),swatch=document.createElement('i');swatch.className='swatch';swatch.style.background=colors.get(group);item.append(swatch,document.createTextNode(matched.mappings.get(group).label));key.append(item);
+  const present=new Set(ids.map(i=>getAnnotationInfo(d.cells[i],d).id));
+  for(const info of VPVizCellClasses.catalog.filter(c=>present.has(c.id))){
+   const item=document.createElement('span'),swatch=document.createElement('i');item.dataset.classId=info.id;swatch.className='swatch';swatch.style.background=info.color;item.append(swatch,document.createTextNode(info.label));key.append(item);
   }
   const hint=document.createElement('small');hint.textContent='Double-click to reset view';key.append(hint);out.append(key);
  }
