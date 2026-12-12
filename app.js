@@ -407,7 +407,7 @@ const sampleComparisonLabels={mouse:'Mouse 1',ottenheimer_mouse:'Mouse 2',ottenh
 async function sampleComparison(panel,d,ids,g,v,seq){
  const note=document.createElement('p');note.textContent='Loading experiments…';panel.append(note);
  const state=Object.fromEntries(['majorClass','cluster','sex','sample','positive','negative'].map(key=>[key,$(key).value])),shared=useSharedClasses();
- const available=new Set([...yangSpecies,...hmbaReady,...ottenheimerReady]);
+ const available=new Set(sourceDatasets);
  // Dataset-local selections cannot be transferred by matching arbitrary sample or cluster names.
  const localOnly=!!state.sample||(!shared&&!!state.cluster);
  const selected=new Set(ids),results=await Promise.all(sampleComparisonOrder.filter(id=>available.has(id)).map(async id=>{
@@ -456,7 +456,7 @@ function crossSpeciesDiscovery(panel,d,ids,seq){
  const note=document.createElement('p');note.textContent='Compare the selected cell population across datasets. Rank candidate genes by detection differences, not statistical significance. Species, study and capture depth may be confounded; matching gene symbols is not verified orthology.';section.append(note);
  const controls=document.createElement('div');controls.className='cross-discovery-controls';section.append(controls);
  const add=(label,el)=>{const box=document.createElement('label');box.textContent=label;box.append(el);controls.append(box);return el};
- const available=sampleComparisonOrder.filter(id=>[...yangSpecies,...hmbaReady,...ottenheimerReady].includes(id));
+ const available=sampleComparisonOrder.filter(id=>sourceDatasets.includes(id));
  const target=add('Target dataset',document.createElement('select'));target.replaceChildren(...available.map(id=>new Option(sampleComparisonLabels[id],id)));target.value=d.parts?.[0]?.id||d.sourceDataset||available[0];
  const scope=add('Marker panel',document.createElement('select'));scope.append(new Option('All built-in panels','all'),new Option('Custom gene list','custom'),...[...$('panel').options].filter(o=>o.value).map(o=>new Option(o.textContent,o.value)));
  const custom=add('Custom genes',document.createElement('input'));custom.value='Drd1,Drd2,Gad2,Slc17a6';custom.parentElement.hidden=true;scope.onchange=()=>custom.parentElement.hidden=scope.value!=='custom';

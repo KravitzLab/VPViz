@@ -196,6 +196,8 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    assert(Math.abs(await page.evaluate(()=>sampleCI([10,20]).high)-78.53)<0.01);
    const comparison=await page.locator('canvas[data-sample-comparison]').evaluate(c=>({height:c.height,rows:JSON.parse(c.dataset.sampleComparison)}));
    assert.equal(comparison.height,48+comparison.rows.length*46);
+   assert.deepEqual(comparison.rows.map(r=>r.id),await page.evaluate(()=>sampleComparisonOrder.filter(id=>sourceDatasets.includes(id))));
+   assert.deepEqual(await page.locator('.cross-discovery-controls select').first().locator('option').evaluateAll(es=>es.map(e=>e.value)),comparison.rows.map(r=>r.id));
    assert(await page.evaluate(()=>sampleComparisonOrder.every(id=>!!sampleComparisonColors[id])&&new Set(Object.values(sampleComparisonColors)).size===sampleComparisonOrder.length));
    assert(await page.getByText('● Samples · ◆ Mean',{exact:true}).isVisible());
    assert(await page.getByRole('button',{name:'Find enriched genes'}).isVisible());
