@@ -52,6 +52,8 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
    assert(await page.locator('#output').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
    assert.equal(await page.locator('.compare-cluster-key').count(),3);
    assert.equal(await page.locator('.shared-expression-toolbar .gene-legend').count(),1);
+   assert.equal(await page.locator('.expression-axis-label').innerText(),'Expression');
+   assert(await page.locator('.expression-range.vertical').evaluate(e=>e.clientHeight>e.clientWidth));
    for(const row of ['clusters','expression']){const tops=await page.locator('.compare-tile[data-row="'+row+'"] canvas').evaluateAll(es=>es.map(e=>e.getBoundingClientRect().top));assert(Math.max(...tops)-Math.min(...tops)<1,'UMAP canvases align within each row');}
    const mapping=await page.evaluate(()=>{const result=compareClusterColors(data);return [...result.mappings].map(([group,m])=>({...m,group,color:result.colors.get(group)}))});
    const mouseColors=new Map(mapping.filter(m=>m.group.startsWith('mouse · ')).map(m=>[m.label,m.color]));
