@@ -200,11 +200,11 @@ function scatter(c,ids,x,y,color){
   tooltip.style.left=Math.max(pad,Math.min(left,viewWidth-w-pad))+'px';
   tooltip.style.top=Math.max(pad,Math.min(top,viewHeight-h-pad))+'px';
  }
- const tools=document.createElement('div');tools.className='plot-tools';
- const tip=document.createElement('small');tip.textContent='Hover to name clusters · scroll to zoom · drag to pan';tip.setAttribute('aria-live','off');
- const reset=document.createElement('button');reset.textContent='Reset view';reset.onclick=()=>{hideTooltip();zoom=1;dx=dy=0;redraw()};
+ const tools=document.createElement('div');tools.className='plot-tools plot-header-tools';
+ const reset=()=>{hideTooltip();zoom=1;dx=dy=0;redraw()};
+ c.addEventListener('dblclick',reset);c.tabIndex=0;c.setAttribute('aria-label','UMAP plot. Scroll to zoom, drag to pan, double-click or press Home to reset.');c.addEventListener('keydown',e=>{if(e.key==='Home'){e.preventDefault();reset()}});
  const save=document.createElement('button');save.textContent='PNG';save.onclick=()=>{const copy=document.createElement('canvas');copy.width=c.width;copy.height=c.height;const k=copy.getContext('2d');k.fillStyle=$('dark').checked?'#151515':'#ffffff';k.fillRect(0,0,copy.width,copy.height);k.drawImage(c,0,0);const a=document.createElement('a');a.download='VPViz-'+d.species+'-plot.png';a.href=copy.toDataURL('image/png');a.click()};
- tools.append(reset,save,tip);c.after(tools);
+ save.title='Download PNG';save.setAttribute('aria-label','Download plot PNG');tools.append(save);const heading=c.parentElement.querySelector('.plot-title');if(heading){const header=document.createElement('div');header.className='plot-header';heading.before(header);header.append(heading,tools)}else{c.before(tools)}
  c.style.cursor='grab';c.style.touchAction='none';
  c.addEventListener('wheel',e=>{e.preventDefault();hideTooltip();const [a,b]=coords(e),next=Math.max(1,Math.min(30,zoom*Math.exp(-e.deltaY*.0015))),ratio=next/zoom;dx=a-20-(a-20-dx)*ratio;dy=b-480-(b-480-dy)*ratio;zoom=next;redraw()},{passive:false});
  c.onpointerdown=e=>{if(e.button!==0)return;hideTooltip();drag=coords(e);c.setPointerCapture(e.pointerId);c.style.cursor='grabbing'};
@@ -444,9 +444,17 @@ function combinedUMAP(d,ids,g,v,colors,overlayGenes,overlayVectors){
   const h=document.createElement('h3');h.className='plot-title';h.textContent=title;box.append(h);
   const empty=document.createElement('div');empty.className='empty-plot';empty.textContent='No nuclei selected';box.append(empty);out.append(box);return null;
  }
+ if(useSharedClasses()){
+  const key=document.createElement('div');key.className='legend shared-compare-legend';key.setAttribute('aria-label','Shared cell class legend');
+  for(const group of orderedAnnotationGroups([...new Set(ids.map(i=>getAnnotationGroup(d.cells[i],d)))])){
+   const item=document.createElement('span'),swatch=document.createElement('i');swatch.className='swatch';swatch.style.background=colors.get(group);item.append(swatch,document.createTextNode(matched.mappings.get(group).label));key.append(item);
+  }
+  const hint=document.createElement('small');hint.textContent='Double-click to reset view';key.append(hint);out.append(key);
+ }
  for(const pop of populations){
-  const c=tile(pop,'clusters',pop.name+(useSharedClasses()?' · Cell classes':' · Clusters'),pop.embedding);if(!c)continue;
+  const c=tile(pop,'clusters',pop.name,pop.embedding);if(!c)continue;
   scatter(c,pop.ids,i=>subsetUMAP.x(d,i),i=>subsetUMAP.y(d,i),i=>colors.get(getAnnotationGroup(d.cells[i],d)));
+  if(useSharedClasses())continue;
   const key=document.createElement('div');key.className='compare-cluster-key';key.setAttribute('aria-label',pop.name+' cluster legend');
   const displayedMouse=new Set((populations.find(p=>p.species==='mouse')?.ids||[]).map(i=>matched.mappings.get(getAnnotationGroup(d.cells[i],d)).family));
   const omitted=[];
