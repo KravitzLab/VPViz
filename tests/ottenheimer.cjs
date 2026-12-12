@@ -206,7 +206,7 @@ async function checkGenomeRouting(context, id) {
   const {page, requests, bases} = context;
   await selectMouseStudy(page, id);
   await page.locator('#cluster').selectOption(clusterLabels[0]);
-  await page.getByRole('button', {name: 'Find genes', exact: true}).click();
+  await page.getByRole('button', {name: 'Find markers', exact: true}).click();
   const before = requests.length;
   await page.locator('#discovery-scope').selectOption('genome');
   await page.waitForFunction(() => [...document.querySelectorAll('#output tbody tr')].some(r => r.cells[0].textContent === 'Drd2'));
@@ -302,7 +302,7 @@ async function checkAvailable(browser, origin, engineName) {
     await page.locator('#cluster').selectOption(ottenCell.group);
     await page.waitForFunction(() => document.querySelectorAll('.compare-tile canvas').length === 2 &&
       document.querySelectorAll('.compare-tile .empty-plot').length === 8);
-    await page.getByRole('button', {name: 'Find genes', exact: true}).click();
+    await page.getByRole('button', {name: 'Find markers', exact: true}).click();
     await page.waitForFunction(() => [...document.querySelectorAll('#output tbody tr')].some(r => r.cells[0].textContent === 'Drd2'));
     const referenceCounts = await page.locator('#output tbody tr').evaluateAll(rs => rs.map(r => Number(r.cells[2].textContent)));
     assert(referenceCounts.every(n => n === 2), 'Combined discovery reference stays in the selected dataset, including species');

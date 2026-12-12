@@ -180,7 +180,7 @@ async function checkSharedClasses(browser, origin, engineName) {
     assertSummary(rows.find(r => r.group === 'Drd2_Pdzd2'), expectedSummary('mouse', [1, 2, 3]), 'Original summary unchanged');
     await page.locator('#annotationScheme').selectOption('shared');
     await page.locator('#cluster').selectOption('gaba');
-    await page.getByRole('button', {name: 'Find genes', exact: true}).click();
+    await page.getByRole('button', {name: 'Find markers', exact: true}).click();
     await page.locator('#discovery-scope').selectOption('genome');
     await page.waitForFunction(() => document.querySelector('#genome-results') &&
       [...document.querySelectorAll('#output tbody tr')].some(r => r.cells[0].textContent === 'Drd2'));
@@ -198,9 +198,9 @@ async function checkSharedClasses(browser, origin, engineName) {
     await page.locator('#study-ottenheimer').check();
     await page.locator('button[data-species="ottenheimer_mouse"]').click(); await settled(page);
     await page.locator('#cluster').selectOption('chol');
-    await page.getByRole('button', {name: 'Find genes', exact: true}).click();
+    await page.getByRole('button', {name: 'Find markers', exact: true}).click();
     await page.locator('#discovery-scope').selectOption('genome');
-    // Find genes reports "nuclei selected" before its asynchronous summary
+    // Find markers reports "nuclei selected" before its asynchronous summary
     // request completes. Wait for a finished result or handled error instead.
     await page.waitForFunction(() => document.querySelector('#status button') ||
       /genes compared/.test(document.querySelector('#status').textContent));
