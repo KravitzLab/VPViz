@@ -63,9 +63,9 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
    }
    const broad=await page.locator('#majorClass option').allTextContents();
    assert(broad.includes('Neurons'));assert(broad.includes('Astrocytes'));assert(!broad.some(v=>v.includes(' · ')));
-   const expected=await page.evaluate(()=>data.cells.filter(c=>majorCellClass(c)==='Neurons').length);
+   const expectedNeurons=await page.evaluate(()=>data.cells.filter(c=>majorCellClass(c)==='Neurons').length);
    await page.locator('#majorClass').selectOption('Neurons');
-   await page.waitForFunction(n=>document.querySelector('#selectionSummary strong')?.textContent.startsWith(n.toLocaleString()+' /'),expected);
+   await page.waitForFunction(n=>document.querySelector('#selectionSummary strong')?.textContent.startsWith(n.toLocaleString()+' /'),expectedNeurons);
    await page.locator('#majorClass').selectOption('');
    await page.locator('#cluster').selectOption('mouse · Drd2_Pdzd2');
    await page.waitForFunction(()=>document.querySelectorAll('.compare-tile .empty-plot').length===4&&document.querySelectorAll('.compare-tile canvas').length===2);
