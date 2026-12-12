@@ -512,6 +512,7 @@ function plotPopulations(groups,by,ids){
  });
 }
 function plotLabel(group,pop){return pop.name?group.slice(pop.prefix.length+3):group}
+function plotTickLabel(group,pop){const label=plotLabel(group,pop);return useSharedClasses()&&pop.name?label.replace(/ neurons$/,''):label}
 function emptyComparison(pop,title){
  const h=document.createElement('h3');h.className='plot-title';h.textContent=pop.name+' · '+title;pop.parent.append(h);
  const p=document.createElement('p');p.className='comparison-empty';p.textContent='No nuclei selected';pop.parent.append(p);
@@ -523,12 +524,12 @@ function dotPlot(groups,by,genes,vs){
  const key=document.createElement('div');key.className='compact-chart-key';key.innerHTML='<span>Detection: <i class="dot-key-small"></i> 25% <i class="dot-key-large"></i> 100%</span><span>Mean expression: 0 <i class="dot-key-scale"></i> '+max.toFixed(2)+'</span>'+(useSharedClasses()?'<span>— No assigned nuclei in selection</span>':'');out.prepend(key);key.dataset.max=String(max);key.querySelector('.dot-key-scale').style.background='linear-gradient(to right,'+Array.from({length:17},(_,i)=>color(i/16,0,1)).join(',')+')';
  for(const pop of populations){
   if(!pop.groups.length){emptyComparison(pop,'Dot plot');continue}
-  const compact=!!pop.name,left=useSharedClasses()?190:compact?116:190,dx=compact?27:36,dy=useSharedClasses()?21:compact?15:17,top=Math.max(44,Math.min(120,Math.ceil(Math.max(...genes.map(g=>g.length))*5.5))),width=left+genes.length*dx+16,height=top+pop.groups.length*dy+10;
+  const compact=!!pop.name,left=compact?116:190,dx=compact?27:36,dy=useSharedClasses()?21:compact?15:17,top=Math.max(44,Math.min(120,Math.ceil(Math.max(...genes.map(g=>g.length))*5.5))),width=left+genes.length*dx+16,height=top+pop.groups.length*dy+10;
   const c=compactCanvas(pop.name?pop.name+' · Dot plot':'Dot plot','Dot area = fraction of selected nuclei detected. Color = mean log1p(CP10K) including zeros; shared across species.',width,height,'compact-dot',pop.parent);c.dataset.colorMax=String(max);
   c.dataset.groupLabels=JSON.stringify(pop.groups.map(group=>plotLabel(group,pop)));
-  const ctx=c.getContext('2d');ctx.font=(compact?'10':'11')+'px system-ui';ctx.fillStyle=getComputedStyle(document.body).color;
+  const ctx=c.getContext('2d');ctx.font=(compact&&!useSharedClasses()?'10':'11')+'px system-ui';ctx.fillStyle=getComputedStyle(document.body).color;
   genes.forEach((g,j)=>{ctx.save();ctx.translate(left+(j+.5)*dx,top-7);ctx.rotate(-Math.PI/3);ctx.textAlign='left';ctx.fillText(g,0,0);ctx.restore()});
-  pop.groups.forEach((g,i)=>{ctx.textAlign='left';ctx.fillText(plotLabel(g,pop),5,top+(i+.5)*dy+4,left-10);if(!by.has(g)){ctx.textAlign='center';genes.forEach((_,j)=>ctx.fillText('—',left+(j+.5)*dx,top+(i+.5)*dy+4))}});
+  pop.groups.forEach((g,i)=>{ctx.textAlign='left';ctx.fillText(plotTickLabel(g,pop),5,top+(i+.5)*dy+4,left-10);if(!by.has(g)){ctx.textAlign='center';genes.forEach((_,j)=>ctx.fillText('—',left+(j+.5)*dx,top+(i+.5)*dy+4))}});
   const gi=new Map(pop.groups.map((g,i)=>[g,i])),gj=new Map(genes.map((g,i)=>[g,i]));
   for(const r of rows){if(!r.pct||!gi.has(r.group))continue;ctx.fillStyle=color(r.mean,0,max);ctx.beginPath();ctx.arc(left+(gj.get(r.gene)+.5)*dx,top+(gi.get(r.group)+.5)*dy,(compact?6:7)*Math.sqrt(r.pct/100),0,Math.PI*2);ctx.fill()}
  }
@@ -547,15 +548,15 @@ function violinPlot(g,ids,groups,by,v){
  const note=document.createElement('div');note.className='compact-chart-key';note.textContent='Detected nuclei only · detection % shown separately · log1p(CP10K)'+(useSharedClasses()?' · — No assigned nuclei in selection':'');out.append(note);
  for(const pop of plotPopulations(groups,by,ids)){
   if(!pop.groups.length){emptyComparison(pop,g+' · Expression');continue}
-  const compact=!!pop.name,left=useSharedClasses()?190:compact?116:190,right=compact?53:80,plotWidth=compact?135:270,width=left+plotWidth+right,top=22,dy=useSharedClasses()?21:compact?15:18,height=top+pop.groups.length*dy+30;
+  const compact=!!pop.name,left=compact?116:190,right=compact?53:80,plotWidth=compact?135:270,width=left+plotWidth+right,top=22,dy=useSharedClasses()?21:compact?15:18,height=top+pop.groups.length*dy+30;
   const c=compactCanvas((pop.name?pop.name+' · ':'')+g+' · expression distribution','Positive-count nuclei only; detection percentage uses all nuclei. Density is independently scaled within each population; horizontal expression scale is shared across species. Zero counts remain included in table means.',width,height,'compact-violin',pop.parent);c.dataset.expressionMax=String(scale);if(!compact)c.before(note);
   c.dataset.groupLabels=JSON.stringify(pop.groups.map(group=>plotLabel(group,pop)));
   const ctx=c.getContext('2d'),fg=getComputedStyle(document.body).color;
-  ctx.font=(compact?'10':'11')+'px system-ui';ctx.fillStyle=fg;ctx.fillText('Detected',left+plotWidth+5,12);
+  ctx.font=(compact&&!useSharedClasses()?'10':'11')+'px system-ui';ctx.fillStyle=fg;ctx.fillText('Detected',left+plotWidth+5,12);
   ctx.strokeStyle='#8885';ctx.lineWidth=.6;
   for(let j=0;j<=4;j++){const x=left+plotWidth*j/4;ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,height-26);ctx.stroke();ctx.fillStyle=fg;ctx.textAlign=j===0?'left':j===4?'right':'center';ctx.fillText((scale*j/4).toFixed(2),x,height-10)}
   pop.groups.forEach((group,j)=>{
-   const a=by.get(group),y=top+(j+.5)*dy;ctx.fillStyle=fg;ctx.textAlign='left';ctx.fillText(plotLabel(group,pop),5,y+4,left-10);
+   const a=by.get(group),y=top+(j+.5)*dy;ctx.fillStyle=fg;ctx.textAlign='left';ctx.fillText(plotTickLabel(group,pop),5,y+4,left-10);
    if(!a?.length){rows.push(annotationSummary({group,gene:g,n:0,mean:'',pct:'',status:'No assigned nuclei'}));ctx.fillText('—',left+plotWidth/2,y+4);ctx.fillText('—',left+plotWidth+5,y+4);return}
    const {n,density}=detectedDistribution(a,v,scale,bins);
    rows.push(annotationSummary({group,gene:g,...summarize(a,v)}));ctx.fillText((100*n/a.length).toFixed(1)+'%',left+plotWidth+5,y+4);
