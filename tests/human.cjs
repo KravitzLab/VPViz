@@ -55,6 +55,11 @@ const root=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    const layout=await page.locator('.compare-tile').evaluateAll(es=>es.map(e=>({id:e.dataset.species,row:e.dataset.row,col:Number(e.style.gridColumn),line:Number(e.style.gridRow)})));
    for(const [i,id] of sourceIds.entries()){const c=layout.find(p=>p.id===id&&p.row==='clusters'),v=layout.find(p=>p.id===id&&p.row==='expression');assert.equal(c.col,i%3+1);assert.equal(v.col,c.col);assert.equal(v.line,c.line+1);assert.equal(c.line,1+2*Math.floor(i/3));}
    assert.match(await page.locator('#status').getAttribute('title'),/study-specific/);
+   const share=await page.evaluate(()=>buildShareURL());const linked=await browser.newPage();try{
+    await linked.goto(share);await linked.waitForFunction(n=>document.querySelectorAll('.compare-tile canvas').length===n,sourceIds.length*2,{timeout:60000});
+    assert.deepEqual(await linked.locator('.species-stops button[aria-pressed="true"]').evaluateAll(es=>es.map(e=>e.dataset.species)),sourceIds);
+    assert(await linked.locator('#study-hmba').isChecked());assert(await linked.locator('#study-yang').isChecked());
+   }finally{await linked.close()}
    const mapping=await page.evaluate(()=>{const keys=new Set(data.cells.filter(c=>c.sourceDataset==='human').map(c=>c.cluster));return [...compareClusterColors(data).mappings].filter(([key])=>keys.has(key)).map(([,m])=>m)});
    assert(mapping.length===52&&mapping.every(m=>!m.mouse));
    await page.locator('#majorClass').selectOption({label:'Oligodendrocytes'});

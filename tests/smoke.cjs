@@ -265,6 +265,19 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    console.log(engine.name()+': genome-wide discovery, independent Drd2 values, full CSV and filter guard passed');
    assert.deepEqual(errors,[]);
    console.log(engine.name()+': mouse UMAP, Drd2 detection, cluster filter, dot plot, co-expression, CSV and dark mode passed');
+   await page.getByRole('button',{name:'UMAP',exact:true}).click();
+   await page.locator('#overlayGenes').fill('Gad2');await page.locator('#overlayGenes').press('Tab');
+   await page.waitForFunction(()=>document.querySelectorAll('.gene-legend [data-mask]').length===3);
+   assert(await page.getByRole('button',{name:/Share view/}).isVisible());
+   const share=await page.evaluate(()=>buildShareURL()),expectedView=await page.evaluate(()=>Object.fromEntries(shareFields.map(k=>[k,document.getElementById(k).value])));
+   const sharedPage=await browser.newPage();try{
+    await sharedPage.goto(share);
+    await sharedPage.waitForFunction(()=>document.querySelectorAll('.gene-legend [data-mask]').length===3,{},{timeout:60000});
+    assert.deepEqual(await sharedPage.evaluate(()=>Object.fromEntries(shareFields.map(k=>[k,document.getElementById(k).value]))),expectedView);
+    assert.equal(await sharedPage.locator('#tabs .active').innerText(),'UMAP');
+    assert.equal(await sharedPage.locator('[data-species="mouse"]').getAttribute('aria-pressed'),'true');
+   }finally{await sharedPage.close()}
+   console.log(engine.name()+': shared URL restores UMAP genes and original cluster filters passed');
   }finally{await browser.close()}
  }
 })().catch(e=>{console.error(e);process.exit(1)});
