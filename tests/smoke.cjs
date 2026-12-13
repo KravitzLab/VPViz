@@ -12,6 +12,28 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    await page.locator('#annotationScheme').selectOption('original');
    await page.waitForFunction(()=>document.querySelectorAll('#output canvas').length===2,{},{timeout:60000});
    assert.match(await page.locator('#status').innerText(),/38,130 nuclei/);
+   // The gene cache must coalesce in-flight requests, retry failures,
+   // retain common marker panels and use dataset-local LRU eviction.
+   const cacheCheck=await page.evaluate(async()=>{
+    const store=new Map(),other=new Map();let loads=0;
+    const loader=async()=>{loads++;return new Float64Array([0,1,2])};
+    const [a,b]=await Promise.all([cachedGene(store,'same',loader),cachedGene(store,'same',loader)]);
+    const shared=a===b&&loads===1;
+    await cachedGene(other,'same',loader);const isolated=loads===2;
+    let failure=false;try{await cachedGene(store,'retry',()=>{throw Error('test failure')})}catch(e){failure=e.message==='test failure'}
+    const recovered=await cachedGene(store,'retry',loader);
+    store.clear();for(let i=0;i<50;i++)await cachedGene(store,'g'+i,loader);
+    const panelRetained=store.size===50;
+    await cachedGene(store,'g0',loader);await cachedGene(store,'g50',loader);
+    const lru=store.size===50&&store.has('g0')&&!store.has('g1');
+    const bounded=new Map();for(let i=0;i<4;i++)await cachedGene(bounded,'g'+i,()=>({byteLength:32*1024*1024}));
+    const byteBound=bounded.size===2&&!bounded.has('g0');
+    const testIndex=geneIndex({genes:['Drd2','DRD2','Gad2']});
+    const lookup=testIndex.exact.get('DRD2')===1&&testIndex.folded.get('drd2')==='Drd2'&&resolve(' drd2 ')==='Drd2';
+    return {shared,isolated,retry:failure&&recovered[2]===2,panelRetained,lru,byteBound,lookup};
+   });
+   assert.deepEqual(cacheCheck,{shared:true,isolated:true,retry:true,panelRetained:true,lru:true,byteBound:true,lookup:true});
+
    assert(await page.locator('#genes option').count()<=100,'autocomplete should not create tens of thousands of elements');
    await page.locator('#gene').fill('Drd');
    assert(await page.locator('#genes option[value="Drd2"]').count());
