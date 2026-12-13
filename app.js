@@ -974,7 +974,7 @@ async function startApp(){
  status.textContent='Restoring shared view…';
  await Promise.all([checkHumanAvailability(),checkOttenheimerAvailability()]);
  for(const s of shareStudies)$('study-'+s).checked=view.studies.includes(s);
- if(view.studies.some(s=>$('study-'+s).disabled)){status.textContent='A study in this shared view is unavailable. Open VPViz without the share link to continue.';return}
+ if(view.studies.some(s=>s!=='yang'&&$('study-'+s).disabled)){status.textContent='A study in this shared view is unavailable. Open VPViz without the share link to continue.';return}
  refreshStudies();
  if(view.datasets.some(id=>!sourceDatasets.includes(id))){status.textContent='A dataset in this shared view is unavailable. Open VPViz without the share link to continue.';return}
  activeDatasets.clear();for(const id of view.datasets)activeDatasets.add(id);applyDatasetSelection();
