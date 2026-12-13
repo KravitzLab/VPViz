@@ -73,7 +73,14 @@ async function loadCombined(){
  }
  return {species:'harmonized',displayLabel:'Compare',genes,cells,totals,parts,encoding:'combined',units:parts.some(p=>datasetSources[p.id].study!=='Yang/Fang')?'log1p(CP10K) · study-specific gene denominators; shared symbols are not verified orthology':'log1p(CP10K) · shared symbols, not verified orthology',embedding:'Separate source-study UMAPs'};
 }
+// Cache source vectors independently of the current species combination.
+const sourceGeneCache=new Map();
 async function decodeGene(d,idx,id=d.sourceDataset){
+ if(!Number.isInteger(idx)||idx<0||idx>=d.genes.length)throw Error('Gene not found');
+ const key=JSON.stringify([id,d.sourceManifestSHA256,idx]);
+ return cachedGene(sourceGeneCache,key,()=>readSourceGene(d,idx,id));
+}
+async function readSourceGene(d,idx,id){
  const path='genes/'+idx+'.bin.gz';
  let buf;
  const r=await fetchData(dataURL(id,path));buf=await r.arrayBuffer();
@@ -189,7 +196,7 @@ function restoreSlice(d,state){
  }
  const note=$('sliceTransferNote');note.textContent=skipped.length?'Not carried over: '+[...new Set(skipped)].join(', ')+'. Review your slice.':'';
 }
-async function load(){const slice=data?captureSlice(data):(pendingSlice||captureSlice(null));pendingSlice=slice;$('datasetWarning').hidden=true;$('comparisonInfo').hidden=true;subsetUMAP.clear();const seq=++loadEpoch;++epoch;data=null;cache=new Map();lastSlice=null;out.innerHTML='';status.textContent='Downloading nucleus annotations…';if($('selectionSummary'))$('selectionSummary').textContent='Loading dataset…';try{const d=$('species').value==='harmonized'?await loadCombined():await manifest(selectedDataset());if(seq!==loadEpoch)return;if(!Array.isArray(d.cells)||!d.cells.length||!Array.isArray(d.genes)||!d.genes.length||new Set(d.genes).size!==d.genes.length||new Set(d.cells.map(c=>c.id)).size!==d.cells.length||d.cells.some(c=>!Number.isFinite(c.x)||!Number.isFinite(c.y)||typeof c.cluster!=='string'))throw Error('Invalid dataset index');data=d;syncDatasetNote(d);status.textContent='Preparing '+d.cells.length.toLocaleString()+' nuclei…';suggestGenes($('gene').value);if(sharedStartup)localSliceFilters.set(sliceDatasetKey(d),{sample:slice.sample,cluster:slice.cluster});restoreSlice(d,slice);pendingSlice=null;if(!sharedStartup){$('overlayGenes').value='';if(!resolve($('gene').value))$('gene').value=d.genes[0];}else if(!resolve($('gene').value)&&tab!=='Find markers'&&tab!=='Dot plot'){status.textContent='Shared gene is unavailable in the selected datasets.';sharedStartup=null;return;}const comparisonGenes=[...new Set($('second').value.split(',').map(x=>resolve(x.trim())).filter(Boolean))];$('second').value=(comparisonGenes.length?comparisonGenes:[d.genes[Math.min(1,d.genes.length-1)]]).join(', ');syncFilterSliders();if($('panel').value)applyPanel();sharedStartup=null;await render()}catch(e){if(seq===loadEpoch)loadFailure(e)}}
+async function load(){const slice=data?captureSlice(data):(pendingSlice||captureSlice(null));pendingSlice=slice;$('datasetWarning').hidden=true;$('comparisonInfo').hidden=true;subsetUMAP.clear();const seq=++loadEpoch;++epoch;data=null;cache=new Map();lastSlice=null;lastGenomeResult=null;out.innerHTML='';status.textContent='Downloading nucleus annotations…';if($('selectionSummary'))$('selectionSummary').textContent='Loading dataset…';try{const d=$('species').value==='harmonized'?await loadCombined():await manifest(selectedDataset());if(seq!==loadEpoch)return;if(!Array.isArray(d.cells)||!d.cells.length||!Array.isArray(d.genes)||!d.genes.length||new Set(d.genes).size!==d.genes.length||new Set(d.cells.map(c=>c.id)).size!==d.cells.length||d.cells.some(c=>!Number.isFinite(c.x)||!Number.isFinite(c.y)||typeof c.cluster!=='string'))throw Error('Invalid dataset index');data=d;syncDatasetNote(d);status.textContent='Preparing '+d.cells.length.toLocaleString()+' nuclei…';suggestGenes($('gene').value);if(sharedStartup)localSliceFilters.set(sliceDatasetKey(d),{sample:slice.sample,cluster:slice.cluster});restoreSlice(d,slice);pendingSlice=null;if(!sharedStartup){$('overlayGenes').value='';if(!resolve($('gene').value))$('gene').value=d.genes[0];}else if(!resolve($('gene').value)&&tab!=='Find markers'&&tab!=='Dot plot'){status.textContent='Shared gene is unavailable in the selected datasets.';sharedStartup=null;return;}const comparisonGenes=[...new Set($('second').value.split(',').map(x=>resolve(x.trim())).filter(Boolean))];$('second').value=(comparisonGenes.length?comparisonGenes:[d.genes[Math.min(1,d.genes.length-1)]]).join(', ');syncFilterSliders();if($('panel').value)applyPanel();sharedStartup=null;await render()}catch(e){if(seq===loadEpoch)loadFailure(e)}}
 async function binary(path,id=data?.sourceDataset||selectedDataset()){const r=await fetchData(dataURL(id,path));return r.arrayBuffer()}
 // Keep completed vectors bounded by both gene count and memory. Concurrent
 // callers share pending work, but failures are never retained in the cache.
@@ -199,8 +206,13 @@ async function cachedGene(store,g,loader){
  let pending=pendingGenes.get(store);if(!pending){pending=new Map();pendingGenes.set(store,pending)}
  if(pending.has(g))return pending.get(g);
  const job=Promise.resolve().then(loader).then(a=>{
-  const limit=Math.min(50,Math.floor(geneCacheBytes/Math.max(1,a.byteLength)));
-  if(limit>0){while(store.size>=limit)store.delete(store.keys().next().value);store.set(g,a)}
+  // Source vectors can have different lengths. Account for their actual bytes,
+  // rather than estimating the budget from the incoming vector's length.
+  if(a.byteLength<=geneCacheBytes){
+   let bytes=a.byteLength;for(const v of store.values())bytes+=v.byteLength;
+   while(store.size&&(store.size>=50||bytes>geneCacheBytes)){const oldest=store.keys().next().value;bytes-=store.get(oldest).byteLength;store.delete(oldest)}
+   store.set(g,a);
+  }
   return a;
  }).finally(()=>pending.delete(g));
  pending.set(g,job);return job;
@@ -208,6 +220,8 @@ async function cachedGene(store,g,loader){
 async function values(g){
  if(!g)throw Error('Gene not found');
  const d=data,store=cache;
+ // A single source already has its own cache; do not retain a duplicate entry.
+ if(d.encoding==='u16-gzip')return decodeGene(d,geneIndex(d).exact.get(g));
  return cachedGene(store,g,async()=>{
   const idx=geneIndex(d).exact.get(g);
   if(idx===undefined)throw Error('Gene not found');
@@ -215,7 +229,6 @@ async function values(g){
    const a=new Float64Array(d.cells.length),vectors=await Promise.all(d.parts.map(p=>decodeGene(p.d,p.lookup.get(g.toUpperCase()),p.id)));
    d.parts.forEach((p,i)=>a.set(vectors[i],p.offset));return a;
   }
-  if(d.encoding==='u16-gzip')return decodeGene(d,idx);
   const v=await json('genes/'+idx+'.json',d.sourceDataset);
   if(!Array.isArray(v.i)||!Array.isArray(v.v)||v.i.length!==v.v.length||new Set(v.i).size!==v.i.length)throw Error('Invalid gene data');
   const a=new Float64Array(d.cells.length);
@@ -350,7 +363,10 @@ function scatter(c,ids,x,y,color){
 function color(v,lo,hi){const q=Math.max(0,Math.min(1,(v-lo)/(hi-lo||1)));return 'hsl('+(250-230*q)+' 75% '+(30+25*q)+'%)'}
 function table(rows,displayLimit=rows.length){if(!rows.length)return;rows=rows.map(annotationSummary);const keys=Object.keys(rows[0]);out.insertAdjacentHTML('beforeend','<table><thead><tr>'+keys.map(k=>'<th>'+esc(k)+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(0,displayLimit).map(o=>'<tr>'+keys.map(k=>'<td>'+esc(typeof o[k]==='number'?Number(o[k].toFixed(4)):o[k])+'</td>').join('')+'</tr>').join('')+'</tbody></table>');const b=document.createElement('button');b.textContent='Download CSV';b.onclick=()=>{const q=x=>'"'+String(x).replace(/"/g,'""')+'"',csv=[keys.map(q).join(','),...rows.map(r=>keys.map(k=>q(r[k])).join(','))].join('\n'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download='VPViz-summary.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};out.append(b)}
 const genomeCache=new WeakMap();
+let lastGenomeResult=null;
+const equalIndices=(a,b)=>a===b||(a.length===b.length&&a.every((x,i)=>x===b[i]));
 async function genomeRows(d,selected,reference,seq){
+ if(lastGenomeResult?.d===d&&equalIndices(lastGenomeResult.selected,selected)&&equalIndices(lastGenomeResult.reference,reference))return lastGenomeResult.rows;
  const manifest=await json('discovery/index.json',d.sourceDataset);
  if(seq!==epoch)return [];
  if(manifest.version!==1||manifest.species!==d.species||!Array.isArray(manifest.genes)||manifest.genes.length!==d.genes.length||manifest.genes.some((g,i)=>g!==d.genes[i])||!Array.isArray(manifest.clusters))throw Error('Genome-wide summary does not match the dataset');
@@ -375,10 +391,12 @@ async function genomeRows(d,selected,reference,seq){
   batch.forEach((c,j)=>{const p=parts[j],det=a.has(c.label)?da:db,sum=a.has(c.label)?sa:sb;for(let i=0;i<n;i++){det[i]+=p.detected[i];sum[i]+=p.sum_log1p_cp10k[i]}});
   status.textContent='Loading population summaries · '+Math.min(k+4,needed.length)+' / '+needed.length;
  }
- return d.genes.map((gene,i)=>{
+ const rows=d.genes.map((gene,i)=>{
   const ap=100*da[i]/selected.length,bp=100*db[i]/reference.length,am=sa[i]/selected.length,bm=sb[i]/reference.length;
   return {gene,selected_n:selected.length,reference_n:reference.length,selected_pct:ap,reference_pct:bp,difference_pp:ap-bp,selected_mean:am,reference_mean:bm,mean_difference:am-bm};
  });
+ if(seq===epoch)lastGenomeResult={d,selected:selected.slice(),reference:reference.slice(),rows};
+ return rows;
 }
 const discoveryOptions={reference:'remaining',rank:'difference_pp',minDetection:0,scope:'panel',candidates:'Drd1,Drd2,Gad2,Slc17a6',panel:''};
 function syncDiscoverySidebar(){
@@ -674,7 +692,7 @@ function sampleSummaries(d,ids,g,v){
 const overlayPalette=['#777b8580','#e76f88','#4bc4dc','#d19bf5','#e9bb4c','#f39b58','#6bce98','#f1f1f1'];
 function expressionRange(max){
  const state={max:Math.max(0,max),low:0,high:1000,listeners:[],frame:0};
- state.update=(low,high)=>{state.low=low;state.high=high;for(const listener of state.listeners)listener.sync();if(!state.frame)state.frame=requestAnimationFrame(()=>{state.frame=0;for(const listener of state.listeners)listener.paint()})};
+ state.update=(low,high)=>{if(state.low===low&&state.high===high)return;state.low=low;state.high=high;for(const listener of state.listeners)listener.sync();if(!state.frame)state.frame=requestAnimationFrame(()=>{state.frame=0;for(const listener of state.listeners)listener.paint()})};
  return state;
 }
 function expressionRangeControl(legend,state,paint){
@@ -692,7 +710,10 @@ function expressionRangeControl(legend,state,paint){
 }
 function expressionPlot(c,d,ids,genes,vectors,lo,hi,range=expressionRange(hi),sharedLegend=null){
  const multiple=genes.length>1,counts=new Uint32Array(1<<genes.length);
- const mask=i=>vectors.reduce((m,v,j)=>m|(v[i]>0?1<<j:0),0);
+ // Compute each detection mask once, not on every sort comparison.
+ const masks=multiple?new Uint8Array(d.cells.length):null;
+ if(multiple)for(const i of (sharedLegend?.ids||ids)){let m=0;for(let j=0;j<vectors.length;j++)if(vectors[j][i]>0)m|=1<<j;masks[i]=m}
+ const mask=i=>masks[i];
  const neutral=$('dark').checked?'#777b855c':'#8a8e986b';
  let palette=[];const updatePalette=()=>{palette=Array.from({length:129},(_,j)=>color(j/128,0,1))};updatePalette();
  const expressionColor=x=>{if(x<=0)return neutral;const low=range.max*range.low/1000,high=range.max*range.high/1000;return palette[Math.round(128*Math.max(0,Math.min(1,(x-low)/(high-low||1))))]};

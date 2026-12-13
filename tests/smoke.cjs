@@ -33,6 +33,18 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
     return {shared,isolated,retry:failure&&recovered[2]===2,panelRetained,lru,byteBound,lookup};
    });
    assert.deepEqual(cacheCheck,{shared:true,isolated:true,retry:true,panelRetained:true,lru:true,byteBound:true,lookup:true});
+   const sourceCacheCheck=await page.evaluate(async()=>{
+    const gene=resolve('Drd2'),idx=geneIndex(data).exact.get(gene);
+    const [a,b]=await Promise.all([decodeGene(data,idx),values(gene)]);
+    const sameVector=a===b;
+    const mixed=new Map();
+    for(const [key,mb] of [['large',40],['small',20],['next',12]])await cachedGene(mixed,key,()=>({byteLength:mb*1024*1024}));
+    const mixedBound=mixed.size===2&&!mixed.has('large')&&mixed.has('small')&&mixed.has('next');
+    const distinctSources=JSON.stringify(['mouse',data.sourceManifestSHA256,idx])!==JSON.stringify(['ottenheimer_mouse',data.sourceManifestSHA256,idx]);
+    return {sameVector,mixedBound,distinctSources};
+   });
+   assert.deepEqual(sourceCacheCheck,{sameVector:true,mixedBound:true,distinctSources:true});
+
    // Compare the spatial index against the original exhaustive hit test,
    // including letterboxed dimensions, zoom/pan, off-screen points and ties.
    const hitCheck=await page.evaluate(()=>{
@@ -323,6 +335,16 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    const dl=page.waitForEvent('download');await page.getByRole('button',{name:'Download CSV'}).click();
    const genomeCSV=fs.readFileSync(await (await dl).path(),'utf8').split('\n');
    assert.equal(genomeCSV.length,25700);
+   const genomeReuse=await page.evaluate(async()=>{
+    const first=lastGenomeResult,rank=discoveryOptions.rank;
+    discoveryOptions.rank='selected_pct';await render();
+    const reused=first===lastGenomeResult;
+    discoveryOptions.rank=rank;await render();
+    const restored=first===lastGenomeResult;
+    return {reused,restored,n:first.rows.length};
+   });
+   assert.deepEqual(genomeReuse,{reused:true,restored:true,n:25699});
+
    const drd=genomeCSV.find(r=>r.startsWith('"Drd2",')).split(',').map(x=>x.replaceAll('"',''));
    const a=d.cells.map((c,i)=>c.cluster==='Drd2_Pdzd2'?i:-1).filter(i=>i>=0),b=d.cells.map((c,i)=>c.cluster!=='Drd2_Pdzd2'?i:-1).filter(i=>i>=0);
    const pct=ids=>100*ids.filter(i=>expression[i]>0).length/ids.length,mean=ids=>ids.reduce((s,i)=>s+expression[i],0)/ids.length;
