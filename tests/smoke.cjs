@@ -202,6 +202,27 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    assert(await page.getByText('● Samples · ◆ Mean',{exact:true}).isVisible());
    assert(await page.getByRole('button',{name:'Find enriched genes'}).isVisible());
    assert.deepEqual(await page.evaluate(()=>crossSpeciesRank('toy',30,[10,20])),{gene:'toy',target_pct:30,other_pct:15,difference_pp:15,minimum_advantage_pp:10});
+   assert.deepEqual(await page.evaluate(()=>crossConservation('toy',[10,20,30])),{gene:'toy',minimum_pct:10,mean_pct:20,maximum_pct:30,range_pp:20});
+   const assoc=await page.evaluate(()=>crossAssociation(new Map([['a',[0,1,2,3]],['b',[4,5,6,7]]]),[1,1,0,0,1,1,0,0],[1,1,0,0,1,0,1,0],1));
+   assert.equal(assoc.association_pp,50);assert.equal(assoc.positive_pct,75);assert.equal(assoc.negative_pct,25);assert.equal(assoc.observed_pct,37.5);assert.equal(assoc.expected_pct,25);assert.equal(assoc.enrichment,1.5);
+   assert.equal(await page.evaluate(()=>crossAssociation(new Map([['a',[0,1]]]),[1,1],[1,0])),null);
+   await page.locator('#cross-scope').selectOption('custom');await page.locator('#cross-custom').fill('Drd1,Drd2,Gad2');
+   await page.getByRole('button',{name:'Find enriched genes'}).click();
+   await page.waitForFunction(()=>document.querySelector('.cross-discovery table tbody tr'),{},{timeout:60000});
+   assert.equal(await page.locator('.cross-discovery table tbody tr').count(),3);
+   await page.locator('#cross-mode').selectOption('conserved');await page.locator('#cross-unit').selectOption('species');
+   await page.getByRole('button',{name:'Find conserved genes'}).click();
+   await page.waitForFunction(()=>[...document.querySelectorAll('.cross-discovery h3')].some(h=>h.textContent==='Conserved genes'),{},{timeout:60000});
+   const conserved=await page.locator('.cross-discovery table tbody tr').evaluateAll(rs=>rs.map(r=>[...r.cells].map(c=>c.textContent)));assert.equal(conserved.length,3);assert(Number(conserved[0][1])>=Number(conserved[1][1]));
+   await page.locator('#cross-mode').selectOption('association');await page.locator('#cross-anchor').fill('Gad2');
+   await page.getByRole('button',{name:'Find differential co-expression'}).click();
+   await page.waitForFunction(()=>[...document.querySelectorAll('.cross-discovery h3')].some(h=>h.textContent==='Differential co-expression · Gad2'),{},{timeout:60000});
+   assert.equal(await page.locator('.cross-discovery table').first().locator('tbody tr').count(),2);
+   const shareDiscovery=await page.evaluate(()=>new URL(buildShareURL()).hash);assert.equal(new URLSearchParams(shareDiscovery.slice(1)).get('cross-mode'),'association');
+   await page.locator('#cross-mode').selectOption('enriched');await page.locator('#cross-unit').selectOption('dataset');
+   // Rendering the tab again clears the discovery results before testing the sample table.
+   await page.getByRole('button',{name:'Cross-species',exact:true}).click();
+   await page.waitForFunction(n=>document.querySelectorAll('#output tbody tr').length===n,expected.size);
    const mouse=comparison.rows.find(r=>r.id==='mouse');assert.equal(mouse.n,expected.size);
    assert.deepEqual(mouse.samples.slice().sort((a,b)=>a-b),Array.from(expected.values(),r=>100*r.detected/r.n).sort((a,b)=>a-b));
    for(const r of samples){const e=expected.get(r[0]);assert(e);assert.equal(Number(r[3]),e.n);assert.equal(Number(r[4]),e.detected);assert(Math.abs(Number(r[5])-100*e.detected/e.n)<0.000051);assert(Math.abs(Number(r[6])-e.sum/e.n)<0.000051)}
