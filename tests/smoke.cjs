@@ -33,6 +33,40 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
     return {shared,isolated,retry:failure&&recovered[2]===2,panelRetained,lru,byteBound,lookup};
    });
    assert.deepEqual(cacheCheck,{shared:true,isolated:true,retry:true,panelRetained:true,lru:true,byteBound:true,lookup:true});
+   // Compare the spatial index against the original exhaustive hit test,
+   // including letterboxed dimensions, zoom/pan, off-screen points and ties.
+   const hitCheck=await page.evaluate(()=>{
+    const points=Array.from({length:4000},(_,i)=>({i,bx:(i*97)%661,by:(i*61)%461}));
+    points.push({...points[0],i:4000});
+    const nearest=scatterHitIndex(points);
+    let checked=0;
+    for(const [scaleX,scaleY,zoom,dx,dy] of [[1,1,1,0,0],[.31,.42,1,0,0],[.65,.4,2.7,-220,240],[1,1,30,-5000,7000],[.01,.01,1,0,0]]){
+     const queries=Array.from({length:160},(_,i)=>[(i*41)%700,(i*37)%500]);
+     queries.push([21.25,481.25],[31.25,481.25],[699,499]);
+     for(const [a,b] of queries){
+      let best=null,dist=100;
+      for(const p of points){
+       const x=20+p.bx*zoom+dx,y=480-p.by*zoom+dy;
+       if(x<0||x>=700||y<0||y>=500)continue;
+       const q=((x+1.25-a)*scaleX)**2+((y+1.25-b)*scaleY)**2;
+       if(q<=dist){dist=q;best=p}
+      }
+      if(nearest(a,b,scaleX,scaleY,zoom,dx,dy,700,500)!==best)return {checked,matched:false};
+      checked++;
+     }
+    }
+    return {checked,matched:true};
+   });
+   assert.deepEqual(hitCheck,{checked:815,matched:true});
+   const sliceCheck=await page.evaluate(async()=>{
+    const first=lastSlice;await render();const reused=first===lastSlice;
+    const field=document.getElementById('positive'),previous=field.value;
+    field.value=resolve('Drd2');await render();const changed=lastSlice!==first&&lastSlice.ids.every(i=>i>=0)&&lastSlice.ids.length<first.ids.length;
+    field.value=previous;await render();const restored=lastSlice.ids.length===first.ids.length&&lastSlice.ids.every((i,j)=>i===first.ids[j]);
+    return {reused,changed,restored};
+   });
+   assert.deepEqual(sliceCheck,{reused:true,changed:true,restored:true});
+
 
    assert(await page.locator('#genes option').count()<=100,'autocomplete should not create tens of thousands of elements');
    await page.locator('#gene').fill('Drd');
