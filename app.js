@@ -1071,7 +1071,16 @@ $('closeClassHelp').onclick=()=>$('classHelpDialog').close();
 $('classHelpDialog').addEventListener('click',e=>{if(e.target!==$('classHelpDialog'))return;const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close()});
 speciesSlider.oninput=()=>{const name=speciesNames[Number(speciesSlider.value)];speciesSlider.setAttribute('aria-valuetext',tileLabels[name]||name)};
 speciesSlider.onchange=()=>chooseSpecies(speciesNames[Number(speciesSlider.value)]);
-document.querySelectorAll('.species-stops button[data-species]').forEach(b=>b.onclick=e=>chooseSpecies(b.dataset.species,e.ctrlKey||e.metaKey||e.shiftKey));
+document.querySelectorAll('.species-stops button[data-species]').forEach(b=>{
+ let pointerType='';
+ b.addEventListener('pointerdown',e=>{pointerType=e.pointerType});
+ b.addEventListener('pointercancel',()=>{pointerType=''});
+ b.onclick=e=>{
+  const touch=e.pointerType==='touch'||(e.detail!==0&&pointerType==='touch')||(e.detail!==0&&!e.pointerType&&!pointerType&&matchMedia('(hover: none) and (pointer: coarse)').matches);
+  pointerType='';
+  chooseSpecies(b.dataset.species,touch||e.ctrlKey||e.metaKey||e.shiftKey);
+ };
+});
 syncSpeciesPicker();$('panel').onchange=()=>{if($('panel').value&&data){applyPanel();if(tab==='Dot plot'||tab==='Violin')render()}else{if($('panelStatus'))$('panelStatus').textContent='';syncSidebar()}};$('violinPanelGene').onchange=()=>{$('gene').value=$('violinPanelGene').value;render()};$('dark').onchange=()=>{document.documentElement.style.colorScheme=$('dark').checked?'dark':'light';try{localStorage.setItem('vpviz-theme',$('dark').checked?'dark':'light')}catch{}render()};try{if(localStorage.getItem('vpviz-theme')==='light'){$('dark').checked=false;document.documentElement.style.colorScheme='light'}}catch{};for(const id of ['sex','sample']){const slider=$(id+'Slider');slider.oninput=()=>{const option=$(id).options[Number(slider.value)];$(id+'Value').textContent=option?.textContent||'All';slider.setAttribute('aria-valuetext',option?.textContent||'All')};slider.onchange=()=>{$(id).selectedIndex=Number(slider.value);syncFilterSliders();render()}};if($('clearFilters'))$('clearFilters').onclick=()=>{localSliceFilters.clear();pendingSlice=null;$('sliceTransferNote').textContent='';for(const id of ['majorClass','cluster','sex','sample','positive','negative'])$(id).value='';if(data)updateClusterOptions(data);syncFilterSliders();render()};$('majorClass').onchange=()=>{if(data)updateClusterOptions(data);render()};for(const id of ['gene','second','cluster','sex','sample','positive','negative','overlayGenes'])$(id).onchange=()=>{syncFilterSliders();render()};$('multi').onchange=()=>{$('panel').value='';if($('panelStatus'))$('panelStatus').textContent='';render()};for(const id of ['gene','second','overlayGenes','positive','negative','multi']){$(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$(id).blur()}})}if($('gene'))$('gene').addEventListener('input',()=>suggestGenes($('gene').value));initDiscoveryControls();$('study-yang').onchange=studyChanged;$('study-hmba').onchange=studyChanged;$('study-ottenheimer').onchange=studyChanged;
 const shareFields=['annotationScheme','gene','overlayGenes','second','multi','panel','majorClass','cluster','sex','sample','positive','negative'];
 const shareStudies=['yang','hmba','ottenheimer'];

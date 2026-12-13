@@ -125,6 +125,21 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
    await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('mouse · 38,130 nuclei')&&document.querySelectorAll('#output canvas').length===2,{},{timeout:60000});
    console.log(engine.name()+': combined species counts, independent embeddings, Drd2 detection, favicon and dataset tiles passed');
    assert.deepEqual(errors,[]);
+   const touch=await browser.newPage({hasTouch:true,viewport:{width:390,height:844}});
+   try{
+    await touch.goto('http://127.0.0.1:8000/');
+    const mouse=touch.locator('button[data-species="mouse"]'),macaque=touch.locator('button[data-species="macaque"]'),baboon=touch.locator('button[data-species="baboon"]');
+    const active=()=>touch.locator('.species-stops button[aria-pressed="true"]').evaluateAll(es=>es.map(e=>e.dataset.species));
+    await touch.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('mouse · 38,130 nuclei'),{},{timeout:60000});
+    await macaque.tap();assert.deepEqual(await active(),['mouse','macaque']);
+    await baboon.tap();assert.deepEqual(await active(),['mouse','macaque','baboon']);
+    await mouse.tap();assert.deepEqual(await active(),['macaque','baboon']);
+    await touch.waitForFunction(()=>data?.parts?.map(p=>p.id).join(',')==='macaque,baboon'&&document.querySelectorAll('.compare-tile canvas').length===4,{},{timeout:60000});
+    await macaque.tap();assert.deepEqual(await active(),['baboon']);
+    await baboon.tap();assert.deepEqual(await active(),['baboon'],'At least one dataset stays selected');
+    await touch.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('baboon · 57,724 nuclei'),{},{timeout:60000});
+    console.log(engine.name()+': touch dataset toggles passed');
+   }finally{await touch.close()}
   }finally{await browser.close()}
  }
 })().catch(e=>{console.error(e);process.exit(1)});
