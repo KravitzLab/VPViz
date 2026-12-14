@@ -12,6 +12,7 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    await page.locator('#annotationScheme').selectOption('original');
    await page.waitForFunction(()=>document.querySelectorAll('#output canvas').length===2,{},{timeout:60000});
    assert.match(await page.locator('#status').innerText(),/38,130 nuclei/);
+   assert(await page.locator('#status').evaluate(e=>e.getBoundingClientRect().width<=1),'Redundant completed summary is visually hidden');
    // The gene cache must coalesce in-flight requests, retry failures,
    // retain common marker panels and use dataset-local LRU eviction.
    const cacheCheck=await page.evaluate(async()=>{
