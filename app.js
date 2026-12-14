@@ -486,29 +486,20 @@ function sampleCI(values){
 const sampleComparisonOrder=['mouse','ottenheimer_mouse','ottenheimer_rat','macaque','hmba_macaque','baboon','human'];
 const sampleComparisonColors={mouse:'#b39df3',ottenheimer_mouse:'#8e7cf0',ottenheimer_rat:'#5e8df5',macaque:'#46c0b8',hmba_macaque:'#67d4a8',baboon:'#f0a35c',human:'#f07bb5'};
 const sampleComparisonLabels={mouse:'Mouse 1',ottenheimer_mouse:'Mouse 2',ottenheimer_rat:'Rat',macaque:'Macaque 1',hmba_macaque:'Macaque 2',baboon:'Baboon',human:'Human'};
+// Only the loaded, selected tiles participate, never every dataset in an enabled study.
+function crossSelectedDatasets(d){
+ const loaded=new Set(d.parts?d.parts.map(p=>p.id):[d.sourceDataset]);
+ return sampleComparisonOrder.filter(id=>loaded.has(id)&&activeDatasets.has(id)&&sourceDatasets.includes(id));
+}
 async function sampleComparison(panel,d,ids,g,v,seq){
  const note=document.createElement('p');note.textContent='Loading experiments…';panel.append(note);
- const state=Object.fromEntries(['majorClass','cluster','sex','sample','positive','negative'].map(key=>[key,$(key).value])),shared=useSharedClasses();
- const available=new Set(sourceDatasets);
- // Dataset-local selections cannot be transferred by matching arbitrary sample or cluster names.
- const localOnly=!!state.sample||(!shared&&!!state.cluster);
+ const available=new Set(crossSelectedDatasets(d));
  const selected=new Set(ids),results=await Promise.all(sampleComparisonOrder.filter(id=>available.has(id)).map(async id=>{
   try{
    const part=d.parts?.find(p=>p.id===id),current=d.sourceDataset===id;
    let source,indices,vector;
    if(part||current){source=part?part.d:d;indices=part?Array.from({length:source.cells.length},(_,i)=>i).filter(i=>selected.has(i+part.offset)):ids;vector=part?v.subarray(part.offset,part.offset+source.cells.length):v;}
-   else {
-    if(localOnly)return {id,reason:'Dataset-specific slice'};
-    source=await manifest(id);
-    const index=symbol=>{const hits=source.genes.map((x,i)=>x.toLowerCase()===symbol.toLowerCase()?i:-1).filter(i=>i>=0);return hits.length===1?hits[0]:-1};
-    const gi=index(g);if(gi<0)return {id,reason:'Gene unavailable or ambiguous'};
-    indices=source.cells.map((_,i)=>i).filter(i=>{const c=source.cells[i];return (!state.majorClass||populationClass(c,source)===state.majorClass)&&(!state.cluster||getAnnotationInfo(c,source).id===state.cluster)&&(!state.sex||String(c.sex)===state.sex)});
-    for(const [field,positive] of [['positive',true],['negative',false]])for(const symbol of [...new Set(state[field].split(',').map(x=>x.trim()).filter(Boolean))]){
-     const j=index(symbol);if(j<0)return {id,reason:'Slice gene unavailable: '+symbol};
-     const values=await decodeGene(source,j,id);indices=indices.filter(i=>(values[i]>0)===positive);
-    }
-    vector=await decodeGene(source,gi,id);
-   }
+   else return {id,reason:'Dataset not selected'};
    const groups=new Map();for(const i of indices){const label=String(source.cells[i].sample??'').trim();if(!label)continue;const key=id==='ottenheimer_rat'?'Pooled rat sample':label;const row=groups.get(key)||{n:0,detected:0};row.n++;row.detected+=Number(vector[i]>0);groups.set(key,row)}
    const samples=[...groups.values()].map(r=>100*r.detected/r.n),ci=sampleCI(samples);
    return {id,samples,...ci,reason:samples.length?'':'No labeled nuclei'};
@@ -563,7 +554,7 @@ function crossSpeciesDiscovery(panel,d,ids,seq){
  const note=document.createElement('p');note.textContent='Compare matched cell populations. Descriptive, sample-weighted rankings; not significance tests. Species, study and capture depth may be confounded. Gene matching uses unambiguous symbols, not verified orthology.';section.append(note);
  const controls=document.createElement('div');controls.className='cross-discovery-controls';section.append(controls);
  const add=(label,el)=>{const box=document.createElement('label');box.textContent=label;box.append(el);controls.append(box);return el};
- const available=sampleComparisonOrder.filter(id=>sourceDatasets.includes(id));
+ const available=crossSelectedDatasets(d);
  const target=add('Target dataset',document.createElement('select'));target.id='cross-target';
  const scope=add('Marker panel',document.createElement('select'));scope.id='cross-scope';scope.append(new Option('All built-in panels','all'),new Option('Custom gene list','custom'),...[...$('panel').options].filter(o=>o.value).map(o=>new Option(o.textContent,o.value)));
  const custom=add('Custom genes',document.createElement('input'));custom.id='cross-custom';custom.value=crossViewOptions.custom;custom.oninput=()=>crossViewOptions.custom=custom.value;scope.value=[...scope.options].some(o=>o.value===crossViewOptions.scope)?crossViewOptions.scope:'all';custom.parentElement.hidden=scope.value!=='custom';scope.onchange=()=>{crossViewOptions.scope=scope.value;custom.parentElement.hidden=scope.value!=='custom'};
@@ -589,7 +580,8 @@ function crossSpeciesDiscovery(panel,d,ids,seq){
   ranking.replaceChildren(...opts.map(([label,value])=>new Option(label,value)));
   ranking.value=opts.some(o=>o[1]===crossViewOptions.rank)?crossViewOptions.rank:opts[0][1];crossViewOptions.rank=ranking.value;
   run.textContent=mode==='conserved'?'Find conserved genes':mode==='association'?'Find differential co-expression':'Find enriched genes';
-  method.textContent=mode==='conserved'?'Conservation = detection in every compared group. Rank by minimum detection, mean, or range; set a detection floor to avoid ranking universally undetected genes.':mode==='association'?'Association = detection of a candidate in anchor-positive minus anchor-negative nuclei (percentage points), averaged across samples. At least 5 anchor-positive and 5 anchor-negative nuclei per eligible sample. Positive values indicate preferential co-detection.':unit.value==='species'?'Species estimates weight each included dataset equally; samples are equally weighted within datasets. Independent studies remain visible in the results.':'Each dataset estimate is the equal-weight mean of labeled samples.';
+  run.disabled=target.options.length<2;
+  method.textContent=run.disabled?'Select at least two '+(unit.value==='species'?'different species':'dataset tiles')+' on the left to compare.':mode==='conserved'?'Conservation = detection in every compared group. Rank by minimum detection, mean, or range; set a detection floor to avoid ranking universally undetected genes.':mode==='association'?'Association = detection of a candidate in anchor-positive minus anchor-negative nuclei (percentage points), averaged across samples. At least 5 anchor-positive and 5 anchor-negative nuclei per eligible sample. Positive values indicate preferential co-detection.':unit.value==='species'?'Species estimates weight each included dataset equally; samples are equally weighted within datasets. Independent studies remain visible in the results.':'Each dataset estimate is the equal-weight mean of labeled samples.';
  }
  target.onchange=()=>crossViewOptions.target=target.value;ranking.onchange=()=>crossViewOptions.rank=ranking.value;analysis.onchange=()=>syncMode();unit.onchange=()=>{crossViewOptions.unit=unit.value;syncTarget();syncMode()};syncTarget();syncMode();
  const result=document.createElement('div');section.append(result);
@@ -600,6 +592,7 @@ function crossSpeciesDiscovery(panel,d,ids,seq){
  run.onclick=async()=>{
   run.disabled=true;result.textContent='Preparing matched populations…';
   try{
+   if(available.length<2)throw Error('Select at least two dataset tiles on the left.');
    if(localOnly)throw Error('Clear the dataset-specific sample or original cluster filter. Use shared cell classes for cross-dataset comparisons.');
    const requested=scope.value==='all'?allPanels.flatMap(p=>p.genes):scope.value==='custom'?custom.value.split(','):scope.value.split(',');
    const genes=[...new Map(requested.map(g=>g.trim()).filter(Boolean).map(g=>[g.toLowerCase(),g])).values()];
@@ -608,18 +601,18 @@ function crossSpeciesDiscovery(panel,d,ids,seq){
    if(kind==='association'&&!anchorGene)throw Error('Enter an anchor gene.');
    const sources=await Promise.all(available.map(async id=>{
     const part=d.parts?.find(p=>p.id===id),current=d.sourceDataset===id;
-    const source=part?part.d:current?d:await manifest(id);
+    if(!part&&!current)throw Error('Dataset not selected: '+id);
+    const source=part?part.d:d;
     const lookup=new Map();source.genes.forEach((g,i)=>{const key=g.toLowerCase();lookup.set(key,lookup.has(key)?-1:i)});
-    let indices=part?source.cells.map((_,i)=>i).filter(i=>selected.has(i+part.offset)):current?ids:source.cells.map((_,i)=>i).filter(i=>{const c=source.cells[i];return (!state.majorClass||populationClass(c,source)===state.majorClass)&&(!state.cluster||getAnnotationInfo(c,source).id===state.cluster)&&(!state.sex||String(c.sex)===state.sex)});
-    if(!part&&!current)for(const [field,positive] of [['positive',true],['negative',false]])for(const symbol of [...new Set(state[field].split(',').map(x=>x.trim()).filter(Boolean))]){const j=lookup.get(symbol.toLowerCase());if(j==null||j<0)throw Error('Slice gene unavailable in '+sampleComparisonLabels[id]+': '+symbol);const vec=await decodeGene(source,j,id);indices=indices.filter(i=>(vec[i]>0)===positive)}
+    const indices=part?source.cells.map((_,i)=>i).filter(i=>selected.has(i+part.offset)):ids;
     const samples=new Map();for(const i of indices){const label=String(source.cells[i].sample??'').trim();if(!label)continue;const key=id==='ottenheimer_rat'?'Pooled rat sample':label;if(!samples.has(key))samples.set(key,[]);samples.get(key).push(i)}
     return {id,source,lookup,samples};
    }));
    if(seq!==epoch||!section.isConnected)return;
    const usable=sources.filter(s=>s.samples.size);
-   if(usable.length!==sources.length)throw Error('No labeled selected nuclei in '+sources.filter(s=>!s.samples.size).map(s=>sampleComparisonLabels[s.id]).join(', ')+'. Change the slice or disable those studies.');
+   if(usable.length!==sources.length)throw Error('No labeled selected nuclei in '+sources.filter(s=>!s.samples.size).map(s=>sampleComparisonLabels[s.id]).join(', ')+'. Change the slice or deselect those dataset tiles.');
    const groupKeys=[...crossAggregate(usable,usable.map(()=>0),groupUnit).keys()];
-   if(groupKeys.length<2||(kind!=='conserved'&&!groupKeys.includes(chosen)))throw Error('Need at least two comparison groups. Enable another study or compare by dataset.');
+   if(groupKeys.length<2||(kind!=='conserved'&&!groupKeys.includes(chosen)))throw Error('Need at least two comparison groups. Select another dataset tile or compare by dataset.');
    const comparable=genes.filter(g=>(kind!=='association'||g.toLowerCase()!==anchorGene.toLowerCase())&&usable.every(s=>(s.lookup.get(g.toLowerCase())??-1)>=0));
    const excluded=genes.length-comparable.length;
    const rows=[];let completed=0;
@@ -665,7 +658,7 @@ function crossSpeciesDiscovery(panel,d,ids,seq){
     const panels=allPanels.map(p=>{const keys=new Set(p.genes.map(g=>g.toLowerCase())),hits=rows.filter(r=>keys.has(r.gene.toLowerCase()));if(hits.length<2)return null;return {panel:p.label,coverage:hits.length+' / '+keys.size,...Object.fromEntries(displayed.map(k=>[k,crossMean(hits.map(r=>r[k]))]))}}).filter(Boolean).sort(sortRows);
     makeTable('Marker-panel averages (not pathway enrichment tests)',panels,['panel','coverage',...displayed]);
    }
-  }catch(e){if(section.isConnected)result.textContent=e.message||'Discovery failed'}finally{run.disabled=false}
+  }catch(e){if(section.isConnected)result.textContent=e.message||'Discovery failed'}finally{run.disabled=target.options.length<2}
  };
 }
 function sampleSummaries(d,ids,g,v){
