@@ -18,6 +18,10 @@ The [HMBA data host](https://github.com/KravitzLab/VPViz-HMBA) preserves publish
 
 The optional [Ottenheimer data host](https://github.com/KravitzLab/VPViz-Ottenheimer) supplies reprocessed mouse (38,971 nuclei) and rat (25,182 nuclei) data. Their regenerated Allen annotations and preprocessing limitations remain labeled in the app. Across all seven source datasets, 246,061 nuclei are available. Counts of nuclei are not counts of independent biological replicates.
 
+## Help and scientific interpretation
+
+Open **Help** in the app, or **? Help** beside the analysis tabs for context-sensitive guidance. The [user guide](docs/guide/README.md) includes worked examples, dataset provenance, metric definitions and [scientific limitations](docs/guide/caveats.md), including anatomical sampling, non-neuronal cells, technical contamination and cross-study confounds. Example links restore settings, not frozen results.
+
 ## Using the browser
 
 Choose a species, cell population, primary gene and optional second gene. Use Slice data to filter by cell population, sex, sample/animal label, or combinations of detected and undetected genes. Explore UMAPs, dot plots, distributions, co-expression, and candidate-gene rankings. Use Reset filters to return to the full dataset. CSV downloads contain descriptive summaries.
@@ -32,7 +36,7 @@ Find genes compares selected nuclei with a non-overlapping reference matching cu
 
 The [independent data host](https://github.com/KravitzLab/VPViz-data) publishes the pinned datasets. The [full scientific validation workflow](.github/workflows/deploy-all.yml) downloads GEO files, runs `prepare_mouse.R` and `prepare_primate.R` with R/Matrix/jsonlite/irlba/uwot, and builds a static site. The Python/NumPy discovery preparation independently decodes all gene files, checks per-nucleus totals and generates compressed cluster-level summaries. The converters round-trip verify every sparse gene vector against the original matrix and record QC and source checksums. The [UI deployment workflow](.github/workflows/deploy-ui.yml) verifies the public data host and tests the browser against it before uploading only the interface. The full scientific validation workflow no longer publishes to the UI site. Configure Pages to use GitHub Actions, not the repository root.
 
-For local development, the source HTML defaults to relative data paths. Place converted datasets under `site/data/<dataset>/`, place expression PCA sidecars under `site/embeddings/<dataset>/umap/`, and copy `index.html`, `app.js` and `assets/` to `site/`. Run `python3 -m http.server 8000 --directory site`. No analysis server is required. The production interface uses separate data and feature hosts, verified before deployment. Browser tests default to Chromium and Firefox; `VPVIZ_TEST_BROWSER=chromium` and `VPVIZ_CHROMIUM_EXECUTABLE=/path/to/chromium` optionally select a local executable without changing the CI defaults.
+For local development, the source HTML defaults to relative data paths. Place converted datasets under `site/data/<dataset>/`, place expression PCA sidecars under `site/embeddings/<dataset>/umap/`, and copy `index.html`, `app.js`, `assets/` and `docs/guide/` (under `site/docs/guide/`) to `site/`. Run `python3 -m http.server 8000 --directory site`. No analysis server is required. The production interface uses separate data and feature hosts, verified before deployment. Browser tests default to Chromium and Firefox; `VPVIZ_TEST_BROWSER=chromium` and `VPVIZ_CHROMIUM_EXECUTABLE=/path/to/chromium` optionally select a local executable without changing the CI defaults.
 
 See [Actions](https://github.com/KravitzLab/VPViz/actions) for the latest verified build and deployment.
 
