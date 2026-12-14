@@ -2,18 +2,16 @@
 
 ![Schematic UMAP](figures/umap.svg)
 
-Each dot is a nucleus. Neighboring points may have similar expression profiles under the source embedding, but global distances, cluster sizes and gaps can be misleading. UMAP axes have no biological units or anatomical meaning.
+Each dot is a nucleus. Nearby dots often have similar RNA profiles. Large distances and gaps are harder to interpret. The axes are not brain coordinates.
 
-## Color and interaction
+## Change the view
 
-One plot shows annotations; the other colors nuclei by the selected gene. Additional genes display detected combinations. Zero counts are not proof of biological absence. Adjust the expression range to change color mapping, not the data. Double-click to reset zoom.
+One plot shows cell labels; the other shows gene expression. Add genes to see combinations of detected transcripts. Adjust the color range to change the display, not the data. Double-click to reset zoom.
 
-## Recompute after slicing
+## Recompute UMAP
 
-Recompute UMAP recalculates neighborhoods and the two-dimensional layout for the retained nuclei using expression PCA features from the full source dataset (up to 30 PCs, 2,000 variable genes). It is not a new subset PCA or clustering analysis. Fast uses 200 epochs, Full 500. Restore original returns to the supplied layout. Each dataset is fitted separately.
+After filtering, click Recompute UMAP to redraw the selected nuclei. Fast uses 200 epochs; Full uses 500. Restore original brings back the source layout.
 
-## Common mistake
+This reuses the full-dataset PCA features (up to 30 PCs, 2,000 variable genes). It is not new PCA or clustering. Each dataset is fitted separately; the positions cannot be directly compared across plots.
 
-Do not compare physical positions between separate UMAPs or claim that nearby clusters are spatially adjacent in tissue. New visual separation does not establish a new cell class.
-
-[Detailed fitting methods](https://github.com/KravitzLab/VPViz/blob/main/docs/subset-umap.md)
+[Detailed methods](https://github.com/KravitzLab/VPViz/blob/main/docs/subset-umap.md)

@@ -2,12 +2,13 @@
 
 ![Illustrative overlapping populations](figures/coexpression.svg)
 
-Select an anchor gene and one or more comparison genes. Observed co-detection is the percentage of selected nuclei with nonzero counts for both genes. Expected overlap under independent detection is computed within dataset/sample strata as the sum of A-positive × B-positive / N, divided by total nuclei.
+Pick a gene and one or more genes to compare with it.
 
-## What the values mean
+- **Observed:** percent of selected nuclei with both genes detected.
+- **Expected:** overlap if detection were independent within each dataset/sample. See [formula](metrics.md).
+- **Enrichment:** observed divided by expected. Above 1 means more overlap than expected; undefined ratios are not zero.
+- **Conditional detection:** of nuclei with A detected, how many also have B? The reverse can differ.
 
-Observed / expected above one indicates excess co-detection relative to that marginal-detection baseline. Conditional detection P(B detected | A detected) and its reverse answer different questions. Undefined ratios are not zero.
+Cell mixture, dropout, ambient RNA and doublets can affect overlap. Co-detection does not prove protein expression, regulation or molecular interaction.
 
-## What it does not mean
-
-Co-detection does not establish molecular interaction, regulation, protein expression or functional co-expression. Cell-type mixture, dropout, ambient RNA and doublets can affect results. For differential associations between species, see [Cross-species](cross.md).
+[Compare associations across species](cross.md)

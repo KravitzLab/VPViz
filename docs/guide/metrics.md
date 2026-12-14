@@ -1,25 +1,29 @@
 # Metric reference
 
-## Detection percentage
+## Detection (%)
 
-100 × nuclei with nonzero deposited counts / selected nuclei. Report the denominator and distinguish unavailable genes from observed zeros.
+100 × nuclei with a nonzero deposited count / selected nuclei.
 
 ## Normalized expression
 
-Per nucleus, log(1 + 10,000 × deposited gene count / source total counts). Means are averages of the log-transformed values, not log-transformed average counts. Source denominators can differ (HMBA uses its aligned-gene matrix). A mean across all nuclei includes zeros.
+Per nucleus: log(1 + 10,000 × gene count / source total counts). Means average the log-transformed values, including zeros. HMBA uses aligned-gene totals, so denominators may differ across studies.
 
 ## Sample mean
 
-Average sample detection percentages with equal weight per sample. Species discovery averages dataset means equally within species. A sample label is not necessarily an independent animal.
+Average of sample detection percentages, with equal weight per sample. Species discovery averages dataset means equally. Sample labels are not necessarily independent animals.
 
-## Difference in detection
+## Difference (pp)
 
-Target detection % minus reference detection %, in percentage points. A change from 10% to 20% is +10 pp, not +10%.
+Target detection % minus reference detection %. A change from 10% to 20% is +10 percentage points.
 
 ## Co-detection
 
-Observed overlap = fraction of nuclei positive for both genes. Expected independent overlap is calculated within strata. Observed/expected is a descriptive ratio, not an odds ratio or a significance test. Conditional detection is the proportion of anchor-positive (or negative) nuclei positive for the candidate.
+Observed % = 100 × nuclei with both detected / total selected nuclei.
+
+Expected % = 100 × sum of (A-positive × B-positive / N) within dataset/sample strata / total selected nuclei.
+
+Enrichment = observed / expected. It is not an odds ratio or a p-value. Conditional detection = percentage of anchor-positive (or negative) nuclei with the candidate detected.
 
 ## Conservation and association
 
-Minimum detection across groups, mean detection and range quantify consistency. Differential co-expression compares within-sample conditional detection differences across groups. None of these statistics corrects for all study effects or multiple comparisons.
+Conservation: minimum, mean or range of detection across groups. Differential co-expression: compare sample-averaged conditional detection differences across groups. None of these adjusts for all study effects or multiple comparisons.

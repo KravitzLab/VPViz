@@ -2,12 +2,11 @@
 
 ![Illustrative dot plot](figures/dot.svg)
 
-Rows are selected cell populations; columns are genes. Dot size represents the percentage of nuclei with a nonzero deposited count. Color represents mean log-normalized expression across all nuclei in that population, including zeros. Separate datasets use common display scales in comparison mode.
+Rows are cell populations; columns are genes.
 
-## Choose genes
+- **Size:** percent of nuclei with detected RNA.
+- **Color:** mean normalized expression, including zeros.
 
-Select a marker panel or enter a comma-separated gene list. Panels are convenience lists, not exclusive cell identities. Missing genes in a comparison are unavailable rather than zero.
+Choose a marker panel or type a comma-separated list of genes. Comparison plots use shared scales.
 
-## Interpret with care
-
-A small dark dot can mean strong expression in a small fraction of nuclei; a large light dot can mean widespread low expression. Detection depends on capture depth. Broad cell-type composition can drive differences. Validate markers in the original annotations and independent datasets.
+A small, dark dot can mean high expression in a few nuclei. A big, light dot can mean low expression in many nuclei. Detection depends on capture depth. Missing genes are not zeros, and marker panels do not prove cell identity.

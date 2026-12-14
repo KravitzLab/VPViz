@@ -1,17 +1,18 @@
-# Slice data and cell typing
+# Slice data
 
-## Select the biological population
+## Which cells?
 
-Broad populations separate neurons and major non-neuronal classes. Shared cell classes use a reviewed crosswalk to align broad source labels. Original clusters preserve original source identities (or regenerated labels for Ottenheimer). Neither is anatomical confirmation or proof of homologous neuronal subclasses.
+Choose a Cell population (neurons, astrocytes, etc.), then a more specific class if needed.
+
+- **Shared cell classes:** broad labels aligned across studies. Useful for comparing datasets, not proof of equivalent cell types.
+- **Original clusters:** source labels (regenerated for Ottenheimer).
 
 ## Filters
 
-Sex and sample select available metadata labels. Sample names are dataset-specific and may represent pooled animals or technical libraries. Required detected genes and excluded detected genes use nonzero counts; combinations are applied together. Filtered percentages are conditional on the retained nuclei, not the entire dataset.
+Sex and Sample use the available metadata; samples may be pooled animals or technical libraries.
 
-Changing datasets preserves compatible filters; review any warning about filters that could not be transferred. Reset clears slicing. To compare matched populations across datasets use shared classes, rather than arbitrary matching of original cluster names.
+Required detected genes keeps nuclei with nonzero counts for every listed gene. Excluded detected genes removes nuclei with detected counts for the listed genes. All filters apply together.
 
-## Interpretation
+Watch the selected nucleus count. Percentages describe only the remaining nuclei. Reset clears filters. When switching datasets, check any warning about filters that could not be carried over.
 
-Check the selected nucleus count before interpreting small groups. Choosing neurons is often appropriate for neuronal receptor questions; retaining all populations is useful for studying non-neuronal expression. Avoid interpreting an immune population as contamination without independent evidence.
-
-[Scientific caveats](caveats.md)
+[Things to watch out for](caveats.md)

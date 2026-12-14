@@ -1,11 +1,13 @@
 # Data, export and share
 
-Use Data for numeric summaries. Download CSV from tables and PNG from supported plot controls. Values are descriptive; retain the cell and sample definitions used for each analysis.
+Use Data for numeric summaries, Download CSV for tables and PNG on supported plots.
 
-## Share a view
+## Share view
 
-Share view copies a URL with selected studies, dataset tiles, analysis tab, genes, panels, slices and discovery options. The receiver can restore the configuration without an account. A URL is a settings snapshot, not frozen data or a version-pinned analysis archive. Discovery scans must be rerun; manual zoom, expression color ranges and recomputed UMAP coordinates are not saved.
+Copies a link with your studies, selected datasets, tab, genes, panels, filters and discovery settings. No account needed.
 
-## Reproducibility checklist
+The link saves settings, not frozen results. Rerun discovery scans. Zoom, color ranges and recomputed UMAP coordinates are not saved.
 
-Record the VPViz version, original data release and source study, selected population, gene symbols, sample labels, normalization denominator, and exported results. Preserve the original data provenance, and cite source studies and applicable licenses. Use independent donor-level validation for biological conclusions.
+## For a paper
+
+Keep the VPViz version, data release, source studies, filters, sample units, normalization and exports. Cite the original studies and check their licenses. Validate important findings with independent samples.

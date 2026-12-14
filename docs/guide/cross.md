@@ -2,20 +2,22 @@
 
 ![Illustrative sample comparison](figures/cross.svg)
 
-Choose the gene or panel above the plot. Only highlighted dataset tiles participate. Small dots represent source sample labels; the diamond is their equal-weight mean detection percentage. Rat libraries are combined into one pooled observation. Sample labels are not necessarily independent animals.
+Pick a gene or panel above the plot. Only selected animal tiles are included. Small dots are samples; diamonds are their equal-weight means. Rat libraries count as one pooled sample.
 
 ## Enriched genes
 
-Compare selected datasets or species. Rank candidate genes by target detection minus the mean of other groups, or target minus the strongest other group. Units are percentage points (pp). Species estimates weight datasets equally, then samples within datasets equally. These are descriptive rankings, not differential-expression tests.
+Find genes with higher detection in your target dataset or species than the average of the others (or the strongest other group). Differences are in percentage points (pp).
 
 ## Conserved genes
 
-Rank by minimum detection across groups, mean detection, or smallest detection range. Set a minimum detection threshold to avoid ranking universally undetected genes as conserved. Conserved detection is not proof of conserved function.
+Find genes detected across groups. Rank by minimum detection, mean detection or smallest range. Set a minimum detection threshold to skip universally undetected genes.
 
 ## Differential co-expression
 
-Enter an anchor gene. For each eligible sample, calculate candidate detection in anchor-positive minus anchor-negative nuclei, in percentage points. At least five anchor-positive and five anchor-negative nuclei per eligible sample are required. Compare these associations across selected datasets or species. Reported conditional detection and observed/expected overlap help interpret the association. Anchor-dependent filters can make the comparison impossible.
+Pick an anchor gene, e.g. Drd2. Compare how much more often another gene is detected in anchor-positive versus anchor-negative nuclei. Each sample needs at least five nuclei in each category. Avoid filtering on the anchor itself.
 
-## Scope and limitations
+## Limits
 
-Discovery scans built-in panels or custom lists of up to 300 candidate genes. It is not a genome-wide cross-species scan or pathway enrichment test. Missing/ambiguous symbols are excluded. Select at least two comparison groups and use compatible slices. Species and study effects, dissection and sequencing sensitivity may be confounded. [Scientific caveats](caveats.md)
+Choose at least two groups. Scan a panel or up to 300 candidate genes, not the whole genome. Missing or ambiguous symbols are excluded. Species means weight datasets equally; datasets weight samples equally.
+
+These rankings are not significance tests or pathway enrichment. Conserved detection does not prove conserved function. [Things to watch out for](caveats.md)

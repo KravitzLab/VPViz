@@ -6,7 +6,7 @@ const assert=require('node:assert/strict');
  await page.waitForFunction(()=>document.querySelectorAll('#output canvas').length===2,{},{timeout:60000});
  const original=await page.locator('#gene').inputValue();
  await page.locator('#openGuide').click();
- await page.getByRole('heading',{name:'What would you like to explore?'}).waitFor();
+ await page.getByRole('heading',{name:'VPViz user guide'}).waitFor();
  await page.locator('#guideSearch').fill('immune');
  await page.waitForFunction(()=>!!document.querySelector('#guideContent [data-page="caveats"]'));
  await page.locator('#guideContent [data-page="caveats"]').click();

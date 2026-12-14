@@ -1,16 +1,14 @@
-# VPViz help
-
-Explore the ventral pallidum without writing code. Start with a question, select a population, and compare expression across datasets.
+# VPViz user guide
 
 ## Start here
 
 - [Quickstart](quickstart.md) — make your first plot.
-- [Example analyses](examples.md) — open real, shareable views.
-- [Scientific caveats](caveats.md) — what can and cannot be inferred.
-- [Datasets](datasets.md) — original studies and provenance.
-- [Slice data and cell typing](slicing.md) — choose the nuclei you actually want.
+- [Examples](examples.md) — try a real analysis.
+- [Things to watch out for](caveats.md) — read before interpreting results.
+- [Datasets](datasets.md) — papers and sample sizes.
+- [Slice data](slicing.md) — choose which nuclei to analyze.
 
-## Analysis tabs
+## Plots
 
 - [UMAP](umap.md)
 - [Dot plot](dot.md)
@@ -24,5 +22,3 @@ Explore the ventral pallidum without writing code. Start with a question, select
 
 - [Metric definitions](metrics.md)
 - [Glossary and FAQ](faq.md)
-
-VPViz is a descriptive research and teaching tool. It is not an anatomical atlas, an independent differential-expression pipeline, or a substitute for histological validation.

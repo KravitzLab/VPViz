@@ -1,7 +1,5 @@
-# Explore biology
+# Try an analysis
 
-These examples launch real VPViz settings in a new tab, preserving your current analysis. They pose questions rather than assert results. Inspect the plots and original studies before drawing conclusions.
+Click an example to open it in a new tab. Your current analysis stays open. These are questions to explore, not established findings.
 
-Use the examples below to explore dopamine receptors, transmitter identity, feeding-related genes, MSN-like and pallidal markers, non-neuronal cells, and discovery.
-
-[Scientific caveats](caveats.md) · [Quickstart](quickstart.md)
+[Quickstart](quickstart.md) · [Things to watch out for](caveats.md)
