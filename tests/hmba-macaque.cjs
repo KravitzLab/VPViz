@@ -83,7 +83,7 @@ const classes=require('../assets/cell-classes.js');
    await page.locator('#study-yang').uncheck();
    await page.waitForFunction(()=>document.querySelectorAll('.compare-tile canvas').length===4);
    assert(await page.locator('button[data-species="hmba_macaque"]').isVisible());
-   assert(await page.getByRole('button',{name:'Human',exact:true}).isVisible());
+   assert(await page.getByRole('button',{name:'Human · Johansen',exact:true}).isVisible());
    assert.deepEqual(errors,[]);
    console.log(engine.name()+': native HMBA macaque identities, donor slicing, exact expression summaries and separate study panels passed');
   }finally{await browser.close()}
