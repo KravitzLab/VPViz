@@ -148,7 +148,7 @@ async function mockedPage(browser, origin) {
     if (Object.values(bases).some(base => url.startsWith(base))) { unexpected.push(url); return fulfill({status: 404, body: 'Unexpected data route'}); }
     return route.continue();
   });
-  await page.goto(origin); await settled(page);
+  await page.goto(origin+'#view=1&studies=yang&datasets=mouse&tab=UMAP&gene=Drd2'); await settled(page);
   return {page, errors, unexpected};
 }
 

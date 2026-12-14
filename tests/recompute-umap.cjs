@@ -115,7 +115,7 @@ async function nodeWorkerTests(url) {
         const OriginalWorker = window.Worker;window.umapJobs = [];
         window.Worker = class extends OriginalWorker {postMessage(value, transfer) {window.umapJobs.push(JSON.parse(JSON.stringify(value))); return super.postMessage(value, transfer);}};
       });
-      await page.goto(url);await page.locator('#annotationScheme').selectOption('original');
+      await page.goto(url+'#view=1&studies=yang&datasets=mouse&tab=UMAP&gene=Drd2');await page.locator('#annotationScheme').selectOption('original');
       await page.waitForFunction(() => document.querySelectorAll('#output canvas').length === 2);
       const identity = await page.evaluate(() => JSON.stringify(data.cells));
       await page.locator('#cluster').selectOption('A');

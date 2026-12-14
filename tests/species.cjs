@@ -137,6 +137,8 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
    const touch=await browser.newPage({hasTouch:true,viewport:{width:390,height:844}});
    try{
     await touch.goto('http://127.0.0.1:8000/');
+    assert(await touch.locator('#selectAllDatasets').isChecked());
+    await touch.locator('#selectAllDatasets').uncheck();
     const mouse=touch.locator('button[data-species="mouse"]'),macaque=touch.locator('button[data-species="macaque"]'),baboon=touch.locator('button[data-species="baboon"]');
     const active=()=>touch.locator('.species-stops button[aria-pressed="true"]').evaluateAll(es=>es.map(e=>e.dataset.species));
     await touch.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('mouse · 38,130 nuclei'),{},{timeout:60000});

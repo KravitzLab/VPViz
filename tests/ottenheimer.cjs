@@ -157,7 +157,7 @@ async function mockedPage(browser, origin, mode = 'available') {
     }
     return route.continue();
   });
-  await page.goto(origin);
+  await page.goto(origin+'#view=1&studies=yang&datasets=mouse&tab=UMAP&gene=Drd2');
    await page.locator('#annotationScheme').selectOption('original');
   return {page, bases, requests, errors, unexpected};
 }
