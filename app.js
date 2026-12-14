@@ -1043,6 +1043,10 @@ function syncSpeciesPicker(){
  const name=tileOrder.find(id=>activeDatasets.has(id)),i=speciesNames.indexOf(name);
  speciesSlider.value=String(Math.max(0,i));speciesSlider.setAttribute('aria-valuetext',tileLabels[name]||name);
  document.querySelectorAll('.species-stops button[data-species]').forEach(b=>b.setAttribute('aria-pressed',String(activeDatasets.has(b.dataset.species))));
+ const all=$('selectAllDatasets'),count=speciesNames.filter(id=>activeDatasets.has(id)).length;
+ all.checked=speciesNames.length>0&&count===speciesNames.length;
+ all.indeterminate=count>1&&count<speciesNames.length;
+ all.disabled=speciesNames.length<=1;
 }
 function applyDatasetSelection(){
  const name=tileOrder.find(id=>activeDatasets.has(id));
@@ -1055,6 +1059,13 @@ function chooseSpecies(name,multi=false){
  else{if(activeDatasets.size===1&&activeDatasets.has(name))return;activeDatasets.clear();activeDatasets.add(name)}
  applyDatasetSelection();load();
 }
+$('selectAllDatasets').onchange=()=>{
+ const all=$('selectAllDatasets'),first=speciesNames.find(id=>activeDatasets.has(id))||speciesNames[0];
+ if(!first)return;
+ activeDatasets.clear();
+ if(all.checked){for(const id of speciesNames)activeDatasets.add(id)}else activeDatasets.add(first);
+ applyDatasetSelection();load();
+};
 $('species').onchange=()=>{const id=sourceDatasets.find(id=>datasetSources[id].species===$('species').value);if(id)chooseSpecies(id)};
 $('datasetStudy').onchange=()=>chooseSpecies(selectedDataset());
 $('annotationScheme').onchange=()=>{hideClusterTooltips();$('cluster').value='';if(data){updatePopulationOptions(data);updateClusterOptions(data)}render()};
