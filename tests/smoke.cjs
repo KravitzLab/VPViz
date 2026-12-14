@@ -80,6 +80,12 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    assert.deepEqual(sliceCheck,{reused:true,changed:true,restored:true});
 
 
+   assert.equal(await page.locator('button[data-species="mouse"] .dataset-author').innerText(),'Yang');
+   assert.equal(await page.locator('button[data-species="macaque"] .dataset-author').innerText(),'Yang');
+   assert.equal(await page.locator('button[data-species="hmba_macaque"] .dataset-author').textContent(),'Johansen');
+   assert.equal(await page.locator('button[data-species="ottenheimer_mouse"] .dataset-author').textContent(),'Ottenheimer');
+   assert.equal(await page.locator('.analysis-toolbar #shareView').count(),1);
+   assert(await page.locator('#shareView').evaluate(e=>{const b=e.getBoundingClientRect(),t=document.querySelector('#tabs').getBoundingClientRect();return b.top<t.bottom&&b.bottom>t.top}));
    assert(await page.locator('#genes option').count()<=100,'autocomplete should not create tens of thousands of elements');
    await page.locator('#gene').fill('Drd');
    assert(await page.locator('#genes option[value="Drd2"]').count());
