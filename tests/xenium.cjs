@@ -49,7 +49,7 @@ assert.deepEqual(Array.from(totals),d.totals);assert.equal(positive.DRD1,1823);a
    // Mixed assay selection must show genes measured in sequencing but absent in Xenium.
    const shared=new URL('http://127.0.0.1:8000/');
    shared.hash=new URLSearchParams({view:'1',studies:'yang,xenium',datasets:'mouse,hmba_marmoset_xenium',tab:'Cross-species',panel:genes.join(','),gene:'DRD1'}).toString();
-   await page.goto(shared.href);
+   await page.goto(shared.href);await page.reload();
    await page.waitForFunction(n=>document.querySelectorAll('.cross-panel-gene canvas').length===n,genes.length,{timeout:120000});
    const mixed=await page.locator('.cross-panel-gene canvas').evaluateAll(cs=>cs.map(c=>({gene:c.dataset.gene,rows:JSON.parse(c.dataset.sampleComparison)})));
    assert(mixed.every(x=>x.rows.map(r=>r.id).join(',')==='mouse,hmba_marmoset_xenium'));
