@@ -5526,6 +5526,7 @@
     ['SN GATA3-PAX8 GABA',['F M GABA','F M GATA3 GABA','gaba']]
   ]));
   const wmbMap=new Map(Object.entries(wmbRows));
+  const wmbNameMap=new Map(Object.entries(wmbRows).map(([key,row])=>[row[0],{key,row}]));
   const wmbNonneuronal=new Map([
     ['318 Astro-NT NN',['Astrocytes','astro']],
     ['319 Astro-TE NN',['Astrocytes','astro']],
@@ -5583,6 +5584,13 @@
       if(!id)return unresolved('The neuronal reference cluster has no supported neurotransmitter annotation.');
       return result(id,'Allen reference-cluster neurotransmitter annotation',
         name+'; reference transmitter: '+transmitter+'.'+(id==='chol'?' '+provenance.cholinergicNote:''),references.wmb);
+    }
+    if(source==='allen_mouse_merfish'){
+      const match=wmbNameMap.get(cell.reference_cluster);
+      if(!match||match.row[1]!==cell.neuronal_celltype)return unresolved('Allen source label not matched to the pinned reference taxonomy.');
+      const [name,subclass,transmitter]=match.row,nonneuronal=wmbNonneuronal.get(subclass);
+      const id=nonneuronal?(wmbCommittedPrecursors.has(match.key)?'opc':nonneuronal[1]):subclass==='045 OB-STR-CTX Inh IMN'?'immature':transmitterIds.get(transmitter);
+      return id?result(id,'Allen published reference annotation',name+'; '+subclass+'. Original labels retained.',references.wmb):unresolved('No reviewed broad class for '+subclass);
     }
     if(source==='hmba_marmoset_xenium'){
       // Explicit HMBA class/subclass labels, not marker-based retyping.

@@ -2,7 +2,7 @@ name: Deploy lightweight VPViz interface
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/deploy-ui.yml', 'app.js', 'index.html', 'assets/**', 'docs/guide/**', 'tests/**', 'tools/remote_data.py', 'tools/prepare_marmoset_xenium.py', 'tools/prepare_discovery.py']
+    paths: ['.github/workflows/deploy-ui.yml', 'app.js', 'index.html', 'assets/**', 'docs/guide/**', 'tests/**', 'tools/remote_data.py', 'tools/prepare_marmoset_xenium.py', 'tools/prepare_mouse_merfish.py', 'tools/prepare_discovery.py']
 permissions:
   contents: read
   pages: write
@@ -59,6 +59,22 @@ jobs:
         run: |
           test -s site/xenium-data/hmba_marmoset_xenium/provenance.json
           test "$(du -sb site/xenium-data | cut -f1)" -lt 20000000
+      - name: Restore VP-only MERFISH dataset
+        id: merfish-cache
+        uses: actions/cache@v4
+        with:
+          path: site/merfish-data
+          key: vpviz-merfish-20250531-${{ hashFiles('tools/prepare_mouse_merfish.py', 'tools/prepare_discovery.py') }}
+      - name: Prepare Kim-mask mouse MERFISH data
+        if: steps.merfish-cache.outputs.cache-hit != 'true'
+        run: |
+          python3 -m venv /tmp/vpviz-merfish-venv
+          /tmp/vpviz-merfish-venv/bin/pip install numpy pandas h5py scikit-learn umap-learn
+          OPENBLAS_NUM_THREADS=2 NUMBA_NUM_THREADS=2 /tmp/vpviz-merfish-venv/bin/python tools/prepare_mouse_merfish.py --source /tmp/vpviz-merfish-src --out site/merfish-data/allen_mouse_merfish
+      - name: Check VP-only MERFISH bundle
+        run: |
+          test -s site/merfish-data/allen_mouse_merfish/anatomy.json
+          test "$(du -sb site/merfish-data | cut -f1)" -lt 40000000
       - name: Install browsers
         run: |
           npm install --no-save playwright
@@ -78,6 +94,7 @@ jobs:
           node tests/recompute-umap.cjs
           node tests/guide.cjs
           node tests/xenium.cjs
+          node tests/merfish.cjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
