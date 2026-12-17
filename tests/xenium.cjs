@@ -31,6 +31,30 @@ assert.deepEqual(Array.from(totals),d.totals);assert.equal(positive.DRD1,1823);a
    await page.waitForFunction(()=>document.querySelector('#output tbody tr'));
    await page.locator('#gene').fill('PENK');await page.locator('#gene').press('Tab');
    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Gene not found'));
+   await page.locator('#gene').fill('DRD1');await page.locator('#gene').press('Tab');
+   await page.getByRole('button',{name:'Cross-species',exact:true}).click();
+   await page.locator('#panel').selectOption({label:'Feeding-related receptors'});
+   const genes=(await page.locator('#panel').inputValue()).split(',');
+   await page.waitForFunction(n=>document.querySelectorAll('.cross-panel-gene canvas').length===n,genes.length,{timeout:90000});
+   assert.deepEqual(await page.locator('.cross-panel-gene').evaluateAll(es=>es.map(e=>e.dataset.gene)),genes);
+   const result=await page.locator('.cross-panel-gene canvas').evaluateAll(cs=>cs.map(c=>({gene:c.dataset.gene,rows:JSON.parse(c.dataset.sampleComparison)})));
+   for(const {gene,rows} of result){
+    const r=rows[0];assert.equal(r.id,'hmba_marmoset_xenium');
+    if(!d.genes.includes(gene.toUpperCase())){assert.equal(r.reason,'Not measured');assert.deepEqual(r.samples,[]);assert.equal(r.mean,undefined)}
+    else{assert.equal(r.samples.length,1);assert(Math.abs(r.mean-100*positive[gene.toUpperCase()]/d.cells.length)<1e-9)}
+   }
+   assert(await page.locator('button[data-species="hmba_marmoset_xenium"] img').evaluate(e=>e.complete&&e.naturalWidth>0&&e.src.endsWith('marmoset.svg')));
+   await page.locator('#panel').selectOption('');
+   await page.waitForFunction(()=>document.querySelector('.sample-right-panel canvas')&&!document.querySelector('.cross-panel-gene'));
+   // Mixed assay selection must show genes measured in sequencing but absent in Xenium.
+   const shared=new URL('http://127.0.0.1:8000/');
+   shared.hash=new URLSearchParams({view:'1',studies:'yang,xenium',datasets:'mouse,hmba_marmoset_xenium',tab:'Cross-species',panel:genes.join(','),gene:'DRD1'}).toString();
+   await page.goto(shared.href);await page.reload();
+   await page.waitForFunction(n=>document.querySelectorAll('.cross-panel-gene canvas').length===n,genes.length,{timeout:120000});
+   const mixed=await page.locator('.cross-panel-gene canvas').evaluateAll(cs=>cs.map(c=>({gene:c.dataset.gene,rows:JSON.parse(c.dataset.sampleComparison)})));
+   assert(mixed.every(x=>x.rows.map(r=>r.id).join(',')==='mouse,hmba_marmoset_xenium'));
+   assert(mixed.some(x=>x.rows[0].samples?.length&&x.rows[1].reason==='Not measured'));
+   assert(mixed.some(x=>x.rows.every(r=>r.samples?.length)));
    assert.deepEqual(errors,[]);
    console.log(engine.name()+': Xenium exact counts, spatial sections and absent-gene handling passed');
   }finally{await browser.close()}
