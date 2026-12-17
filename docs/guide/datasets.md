@@ -23,3 +23,7 @@ Rat libraries come from one pooled sample. Mouse sample labels represent pooled 
 [Data and processing details](https://github.com/KravitzLab/VPViz-Ottenheimer). Article: CC BY-NC 4.0; check deposited data reuse terms separately.
 
 Before publishing, check the original papers for dissection boundaries, sample metadata, methods and licenses. [Things to watch out for](caveats.md)
+
+### HMBA marmoset Xenium
+
+12,248 VP cells, 300 measured genes, six coronal sections, one male donor. Enable the Xenium study separately to keep the sequencing gene lists intact. Use Spatial to view the measured gene in the VP sections. Unmeasured genes are unavailable, not zero; comparisons across methods are descriptive. [Source and license](https://alleninstitute.github.io/abc_atlas_access/descriptions/HMBA-Spatial-BG.html).
