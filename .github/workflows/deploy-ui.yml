@@ -2,7 +2,7 @@ name: Deploy lightweight VPViz interface
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/deploy-ui.yml', 'app.js', 'index.html', 'assets/**', 'docs/guide/**', 'tests/**', 'tools/remote_data.py']
+    paths: ['.github/workflows/deploy-ui.yml', 'app.js', 'index.html', 'assets/**', 'docs/guide/**', 'tests/**', 'tools/remote_data.py', 'tools/prepare_marmoset_xenium.py', 'tools/prepare_discovery.py']
 permissions:
   contents: read
   pages: write
@@ -43,6 +43,22 @@ jobs:
           sed -i "s|src=\"app.js\"|src=\"app-$script_hash.js\"|" site/index.html
           grep -q "app-$script_hash.js" site/index.html
           test "$(du -sb site | cut -f1)" -lt 1000000
+      - name: Restore VP-only Xenium dataset
+        id: xenium-cache
+        uses: actions/cache@v4
+        with:
+          path: site/xenium-data
+          key: vpviz-xenium-20261101-${{ hashFiles('tools/prepare_marmoset_xenium.py', 'tools/prepare_discovery.py') }}
+      - name: Prepare verified marmoset Xenium data
+        if: steps.xenium-cache.outputs.cache-hit != 'true'
+        run: |
+          python3 -m venv /tmp/vpviz-xenium-venv
+          /tmp/vpviz-xenium-venv/bin/pip install numpy pandas h5py scikit-learn umap-learn
+          OPENBLAS_NUM_THREADS=2 NUMBA_NUM_THREADS=2 /tmp/vpviz-xenium-venv/bin/python tools/prepare_marmoset_xenium.py --source /tmp/vpviz-xenium-src --out site/xenium-data/hmba_marmoset_xenium
+      - name: Check VP-only Xenium bundle
+        run: |
+          test -s site/xenium-data/hmba_marmoset_xenium/provenance.json
+          test "$(du -sb site/xenium-data | cut -f1)" -lt 20000000
       - name: Install browsers
         run: |
           npm install --no-save playwright
@@ -61,6 +77,7 @@ jobs:
           node tests/harmonization.cjs
           node tests/recompute-umap.cjs
           node tests/guide.cjs
+          node tests/xenium.cjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

@@ -5584,6 +5584,13 @@
       return result(id,'Allen reference-cluster neurotransmitter annotation',
         name+'; reference transmitter: '+transmitter+'.'+(id==='chol'?' '+provenance.cholinergicNote:''),references.wmb);
     }
+    if(source==='hmba_marmoset_xenium'){
+      // Explicit HMBA class/subclass labels, not marker-based retyping.
+      const cls=cell.celltype,sub=cell.neuronal_celltype;
+      const direct={'F M GABA':'gaba','CN MGE GABA':'gaba','CN LGE GABA':'gaba','CN CGE GABA':'gaba','Cx GABA':'gaba','F M Glut':'glut','CN GABA-Glut':'gaba_glut','M Dopa':'other_transmitter','Immune':'immune','Vascular':'vascular'};
+      const id=cls==='Astro-Epen'?({'Astrocyte':'astro','Ependymal':'ependymal'}[sub]):cls==='OPC-Oligo'?({'Oligodendrocyte':'oligo','OPC':'opc','COP':'opc'}[sub]):sub==='CN Cholinergic GABA'&&cls==='CN MGE GABA'?'chol':direct[cls];
+      return id?result(id,'HMBA Xenium source class / subclass',cls+'; '+sub+'. Original group retained.',references.hmba):unresolved('No reviewed broad class for '+cls+' / '+sub);
+    }
     const knownSource=sourceMaps.get(source);
     if(!knownSource)return unresolved('The source dataset is not covered by this version of the shared-class crosswalk.');
     const label=cell.originalCluster!==undefined?cell.originalCluster:cell.cluster;
