@@ -19,7 +19,7 @@ const assert=require('node:assert/strict');
  const linked=await browser.newPage();try{await linked.goto(url);await linked.waitForFunction(()=>data?.parts?.length===3&&document.querySelectorAll('#output canvas').length===6,{},{timeout:60000});assert.equal(await linked.locator('#gene').inputValue(),'Drd1');assert.equal(await linked.locator('#overlayGenes').inputValue(),'Drd2')}finally{await linked.close()}
  await page.locator('#guideClose').click();assert.equal(await page.locator('#gene').inputValue(),original);
  await page.getByRole('button',{name:'Dot plot',exact:true}).click();await page.locator('#plotGuide').click();
- await page.getByRole('heading',{name:'Dot plot',exact:true}).waitFor();
+ await page.locator('#vpGuide').getByRole('heading',{name:'Dot plot',exact:true}).waitFor();
  await page.waitForFunction(()=>{const img=document.querySelector('#guideContent img');return img?.complete&&img.naturalWidth>0});
  await page.keyboard.press('Escape');assert.equal(await page.locator('#vpGuide').evaluate(e=>e.open),false);
  await page.setViewportSize({width:390,height:844});await page.locator('#openGuide').click();assert(await page.locator('#vpGuide').evaluate(e=>e.scrollWidth<=e.clientWidth+1));await page.locator('#guideClose').click();
