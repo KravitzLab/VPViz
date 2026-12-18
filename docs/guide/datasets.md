@@ -27,3 +27,9 @@ Before publishing, check the original papers for dissection boundaries, sample m
 ### HMBA marmoset Xenium
 
 12,248 VP cells, 300 measured genes, six coronal sections, one male donor. Enable the Xenium study separately to keep the sequencing gene lists intact. Use Spatial to view the measured gene in the VP sections. Unmeasured genes are unavailable, not zero; comparisons across methods are descriptive. [Source and license](https://alleninstitute.github.io/abc_atlas_access/descriptions/HMBA-Spatial-BG.html).
+
+## Allen mouse MERFISH
+
+500 measured genes from one male mouse, across 12 VP-containing sections. VP is defined by the [Kim atlas v2](https://doi.org/10.6084/m9.figshare.25750983) exact label 835 (20 µm), excluding its magnocellular and basal nucleus descendants. The Spatial tab compares this mask with the original Allen SI/MA labels across 16 sections. The comparison includes all anatomical candidates; expression is restricted to the Kim VP cells with raw counts and nonzero measured transcripts. This is atlas-based selection, not independent histological validation. Sections are not biological replicates. Unmeasured genes are not zeros.
+
+Raw source: [Allen Brain Cell Atlas](https://doi.org/10.1038/s41586-023-06812-z), CC BY-NC 4.0; Kim atlas CC BY 4.0. Raw downloads are not stored in Git.
