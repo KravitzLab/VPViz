@@ -2,11 +2,11 @@
 
 ![Illustrative sample comparison](figures/cross.svg)
 
-Pick a gene or panel above the plot. Panels show every gene separately on a 0–100% detection scale. Unmeasured genes are marked “Not measured,” not zero. Only selected animal tiles are included. Small dots are samples; diamonds are their equal-weight means. Rat libraries count as one pooled sample.
+Pick a gene or panel above the plot. Panels show every gene separately; each axis extends to the largest sample percentage plus 10% (1% if all zero or unavailable). Unmeasured genes are marked “Not measured,” not zero. Only selected animal tiles are included. Small dots are samples; diamonds are their equal-weight means. Rat libraries count as one pooled sample.
 
 ## Cell composition
 
-Switch to **Cell composition** to compare cell types across selected datasets. Choose all selected profiles or neurons only. The stacked bars show pooled proportions; pick a cell class to see individual sample dots and their mean. Shared annotations are used even in original-cluster mode. Expand the counts table to check denominators or export the CSV.
+Switch to **Cell composition** to compare cell types across selected datasets. Choose all selected profiles or neurons only. The stacked bars show pooled proportions on a 0–100% scale; pick a cell class to see individual sample dots and their mean on an automatically scaled axis. Shared annotations are used even in original-cluster mode. Expand the counts table to check denominators or export the CSV.
 
 These are proportions of captured profiles, not necessarily proportions in the intact VP. Dissection, cell capture and assay differences can affect them.
 
