@@ -1,6 +1,6 @@
 # Datasets and provenance
 
-Seven datasets, three papers, 246,061 nuclei. These are nuclei from sampled tissue, not independent animals or individually mapped VP cells.
+Seven sequencing datasets and three spatial datasets from six papers. Sequencing profiles are nuclei from sampled tissue; spatial profiles are anatomically selected cells. Neither is an independent animal.
 
 ## Yang, Fang et al. · 2024
 
@@ -33,3 +33,7 @@ Before publishing, check the original papers for dissection boundaries, sample m
 500 measured genes from one male mouse, across 12 VP-containing sections. VP is defined by the [Kim atlas v2](https://doi.org/10.6084/m9.figshare.25750983) exact label 835 (20 µm), excluding its magnocellular and basal nucleus descendants. The Spatial tab compares this mask with the original Allen SI/MA labels across 16 sections. The comparison includes all anatomical candidates; expression is restricted to the Kim VP cells with raw counts and nonzero measured transcripts. This is atlas-based selection, not independent histological validation. Sections are not biological replicates. Unmeasured genes are not zeros.
 
 Raw source: [Allen Brain Cell Atlas](https://doi.org/10.1038/s41586-023-06812-z), CC BY-NC 4.0; Kim atlas CC BY 4.0. Raw downloads are not stored in Git.
+
+## Zhang et al. · 2023 MERFISH
+
+1,122 directly measured genes, three wild-type mice (one female, two males). Kim atlas exact VP label 835 identifies 17,615 annotated cells before raw-count availability and nonzero-transcript checks. The fourth specimen has no VP coverage. The first two mice have coronal sections, the third sagittal. Counts, sample labels and original Allen reference cell annotations are retained; section counts are not biological replicates. The Spatial tab separates donors and supports an Allen SI/MA comparison. No imputed expression is used. [Paper](https://doi.org/10.1038/s41586-023-06808-9) · [Data](https://alleninstitute.github.io/abc_atlas_access/descriptions/Zhuang_dataset.html) · CC BY 4.0. The raw full-brain downloads remain outside Git.

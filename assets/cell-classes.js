@@ -5585,7 +5585,7 @@
       return result(id,'Allen reference-cluster neurotransmitter annotation',
         name+'; reference transmitter: '+transmitter+'.'+(id==='chol'?' '+provenance.cholinergicNote:''),references.wmb);
     }
-    if(source==='allen_mouse_merfish'){
+    if(source==='allen_mouse_merfish'||source==='zhang_mouse_merfish'){
       const match=wmbNameMap.get(cell.reference_cluster);
       if(!match||match.row[1]!==cell.neuronal_celltype)return unresolved('Allen source label not matched to the pinned reference taxonomy.');
       const [name,subclass,transmitter]=match.row,nonneuronal=wmbNonneuronal.get(subclass);
