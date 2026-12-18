@@ -559,11 +559,12 @@ async function sampleComparison(panel,d,ids,g,v,seq){
  if(seq!==epoch||!panel.isConnected)return;
  panel.replaceChildren();drawSampleComparison(panel,g,results);
 }
-function drawSampleComparison(panel,g,results,fixedScale=false,composition=false){
+function drawSampleComparison(panel,g,results,composition=false){
  const heading=document.createElement('h3');heading.textContent=g+' · Across species';panel.append(heading);
  const detail=document.createElement('small');detail.textContent='● Samples · ◆ Mean';detail.title=composition?'Small circles: labeled samples with nonzero denominators; diamond: equal-weight sample mean. Pooled rat libraries count as one observation. No inferential statistics.':'Small circles: individual sample labels. Large diamond: equal-weight sample mean. Each dataset has a consistent color. No error bars: small sample counts and potentially pooled or non-independent samples. Rat technical libraries are combined into one pooled observation. Gene symbols are not verified orthology.';detail.tabIndex=0;panel.append(detail);
  const c=document.createElement('canvas');c.width=900;c.height=48+results.length*46;c.dataset.sampleComparison=JSON.stringify(results);if(composition){c.dataset.compositionClass=g;c.setAttribute('role','img');c.setAttribute('aria-label',g+' · sample proportions by dataset')}else c.dataset.gene=g;panel.append(c);
- const ctx=c.getContext('2d'),fg=getComputedStyle(document.body).color,left=135,right=850,limit=fixedScale?100:Math.max(1,...results.flatMap(r=>r.samples||[]))*1.1,x=v=>left+(right-left)*v/limit;
+ const ctx=c.getContext('2d'),fg=getComputedStyle(document.body).color,left=135,right=850,maximum=Math.max(0,...results.flatMap(r=>r.samples||[])),limit=maximum>0?maximum*1.1:1,x=v=>left+(right-left)*v/limit;
+ c.dataset.axisMax=String(limit);detail.title+=' · Axis: largest observed sample + 10% headroom (1% if all zero or unavailable).';
  ctx.font='13px sans-serif';ctx.fillStyle=fg;ctx.textAlign='center';for(let j=0;j<=4;j++)ctx.fillText(Number((limit*j/4).toPrecision(3))+'%',x(limit*j/4),18);
  for(const [j,r] of results.entries()){
   const y=42+j*46,rowColor=sampleComparisonColors[r.id]||'#a99af2';ctx.fillStyle=rowColor;ctx.textAlign='left';ctx.font='13px sans-serif';ctx.fillText(datasetSpeciesLabel(r.id),5,y-1,125);ctx.globalAlpha=.8;ctx.font='10px sans-serif';ctx.fillText(datasetAuthors[r.id],5,y+12,125);ctx.globalAlpha=1;ctx.font='13px sans-serif';ctx.fillStyle=fg;
@@ -613,7 +614,7 @@ function renderComposition(d,ids){
  const axis=document.createElement('div');axis.className='composition-axis';axis.innerHTML='<span></span><div><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>';bars.append(axis);
  const panel=document.createElement('div');panel.className='composition-samples sample-right-panel';out.append(panel);
  const selected=choices.find(c=>c.id===compositionOptions.cellClass),results=rows.map(r=>{const samples=r.samples.filter(s=>compositionDenominator(s)>0).map(s=>100*compositionNumerator(s,selected.id)/compositionDenominator(s));return {id:r.id,samples,...sampleCI(samples),reason:samples.length?'':'No labeled samples with denominator'}});
- drawSampleComparison(panel,selected.label,results,true,true);
+ drawSampleComparison(panel,selected.label,results,true);
  const caution=document.createElement('p');caution.className='composition-note';caution.textContent='Dots = sample labels; diamond = equal-weight mean. Rat libraries are pooled; single-donor datasets have n=1. Unlabeled profiles contribute to pooled bars only. Sampling, assay and tissue boundaries can bias proportions.';panel.append(caution);
  const details=document.createElement('details');details.className='sample-data-details';const summary=document.createElement('summary');summary.textContent='Cell composition counts & sample data';details.append(summary);out.append(details);
  const exportRows=[];
@@ -635,7 +636,7 @@ async function crossPanelSummaries(d,ids,seq){
   return {id,source,groups,lookup};
  });
  const panel=document.createElement('div');panel.className='sample-right-panel';out.append(panel);
- const note=document.createElement('p');note.textContent='Detection (%) · one plot per gene · fixed 0–100% scale. Not measured ≠ zero.';panel.append(note);
+ const note=document.createElement('p');note.textContent='Detection (%) · each gene scales to its largest sample + 10%. Not measured ≠ zero.';panel.append(note);
  const progress=document.createElement('p');panel.append(progress);
  crossSpeciesDiscovery(panel,d,ids,seq);
  const rows=[];
@@ -659,7 +660,7 @@ async function crossPanelSummaries(d,ids,seq){
   if(seq!==epoch||!panel.isConnected)return;
   for(const r of results){if(r.sampleRows){rows.push(...r.sampleRows);delete r.sampleRows}}
   const section=document.createElement('section');section.className='cross-panel-gene';section.dataset.gene=g;panel.insertBefore(section,progress);
-  drawSampleComparison(section,g,results,true);
+  drawSampleComparison(section,g,results);
  }
  progress.remove();
  if(rows.length){const details=document.createElement('details');details.className='sample-data-details';const caption=document.createElement('summary');caption.textContent='Sample data · marker panel (measured genes only)';details.append(caption);out.append(details);const before=new Set(out.children);table(rows);for(const child of [...out.children])if(!before.has(child))details.append(child)}
