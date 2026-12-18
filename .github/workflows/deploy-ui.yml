@@ -2,7 +2,7 @@ name: Deploy lightweight VPViz interface
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/deploy-ui.yml', 'app.js', 'index.html', 'assets/**', 'docs/guide/**', 'tests/**', 'tools/remote_data.py', 'tools/prepare_marmoset_xenium.py', 'tools/prepare_mouse_merfish.py', 'tools/prepare_discovery.py']
+    paths: ['.github/workflows/deploy-ui.yml', 'app.js', 'index.html', 'assets/**', 'docs/guide/**', 'tests/**', 'tools/remote_data.py', 'tools/prepare_marmoset_xenium.py', 'tools/prepare_mouse_merfish.py', 'tools/prepare_zhang_merfish.py', 'tools/prepare_discovery.py']
 permissions:
   contents: read
   pages: write
@@ -75,6 +75,23 @@ jobs:
         run: |
           test -s site/merfish-data/allen_mouse_merfish/anatomy.json
           test "$(du -sb site/merfish-data | cut -f1)" -lt 40000000
+      - name: Restore VP-only Zhang MERFISH dataset
+        id: zhang-cache
+        uses: actions/cache@v4
+        with:
+          path: site/zhang-data
+          key: vpviz-zhang-20250531-${{ hashFiles('tools/prepare_zhang_merfish.py', 'tools/prepare_mouse_merfish.py', 'tools/prepare_discovery.py') }}
+      - name: Prepare Kim-mask Zhang MERFISH
+        if: steps.zhang-cache.outputs.cache-hit != 'true'
+        run: |
+          python3 -m venv /tmp/vpviz-zhang-venv
+          /tmp/vpviz-zhang-venv/bin/pip install numpy pandas h5py scikit-learn umap-learn
+          OPENBLAS_NUM_THREADS=2 NUMBA_NUM_THREADS=2 /tmp/vpviz-zhang-venv/bin/python tools/prepare_zhang_merfish.py --source /tmp/vpviz-zhang-src --out site/zhang-data/zhang_mouse_merfish
+      - name: Check VP-only Zhang bundle
+        run: |
+          test -s site/zhang-data/zhang_mouse_merfish/anatomy.json
+          test -s site/zhang-data/zhang_mouse_merfish/provenance.json
+          test "$(du -sb site/zhang-data | cut -f1)" -lt 60000000
       - name: Install browsers
         run: |
           npm install --no-save playwright
@@ -95,6 +112,7 @@ jobs:
           node tests/guide.cjs
           node tests/xenium.cjs
           node tests/merfish.cjs
+          node tests/zhang.cjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
