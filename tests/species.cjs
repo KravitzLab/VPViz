@@ -152,6 +152,40 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
    await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('mouse · 38,130 nuclei')&&document.querySelectorAll('#output canvas').length===2,{},{timeout:60000});
    console.log(engine.name()+': combined species counts, independent embeddings, Drd2 detection, favicon and dataset tiles passed');
    assert.deepEqual(errors,[]);
+   // Cell composition uses shared classes, keeps datasets separate and does not need gene expression.
+   const comp=await browser.newPage();
+   try{
+    const compErrors=[],geneRequests=[];comp.on('pageerror',e=>compErrors.push(e.message));comp.on('request',r=>{if(/\/genes\/\d+\.bin\.gz/.test(r.url()))geneRequests.push(r.url())});
+    await comp.goto('http://127.0.0.1:8000/#view=1&studies=yang,merfish&datasets=mouse,allen_mouse_merfish,macaque&tab=Cross-species&cross-display=composition&gene=MissingGene123&annotationScheme=original');
+    await comp.waitForFunction(()=>document.querySelectorAll('.composition-row').length===3,{},{timeout:90000});
+    const readRows=()=>comp.locator('.composition-bars').evaluate(e=>JSON.parse(e.dataset.compositionRows));
+    const rows=await readRows();assert.deepEqual(rows.map(r=>r.id),['mouse','allen_mouse_merfish','macaque']);
+    assert.deepEqual(rows.map(r=>r.total),[38130,16440,49542]);
+    const reference=await comp.evaluate(()=>data.parts.map(p=>({id:p.id,counts:p.d.cells.reduce((counts,c)=>{const id=VPVizCellClasses.classify(c,p.id).id;counts[id]=(counts[id]||0)+1;return counts},{})})));
+    const cells=['gaba','glut','chol','gaba_glut','other_transmitter','immature'];
+    for(const r of rows){
+     assert.equal(Object.values(r.counts).reduce((a,b)=>a+b,0),r.total);
+     assert.equal(r.neurons,cells.reduce((n,k)=>n+r.counts[k],0));
+     const expected=reference.find(x=>x.id===r.id).counts;
+     for(const [k,v] of Object.entries(r.counts))assert.equal(v,expected[k]||0);
+     assert.equal(r.samples.reduce((n,s)=>n+s.total,0)+r.unlabeled,r.total);
+    }
+    assert.equal(rows[1].samples.length,1);
+    const results=()=>comp.locator('.composition-samples canvas').evaluate(e=>JSON.parse(e.dataset.sampleComparison));
+    for(const r of await results())assert.deepEqual(r.samples,rows.find(x=>x.id===r.id).samples.map(s=>100*s.neurons/s.total));
+    assert.equal(geneRequests.length,0);
+    await comp.locator('#compositionDenominator').selectOption('neurons');
+    await comp.waitForFunction(()=>document.querySelector('#compositionClass').value==='gaba');
+    assert(await comp.locator('.composition-segment').evaluateAll((els,ids)=>els.every(e=>ids.includes(e.dataset.cellClass)),cells));
+    for(const r of await results())assert.deepEqual(r.samples,rows.find(x=>x.id===r.id).samples.filter(s=>s.neurons>0).map(s=>100*s.counts.gaba/s.neurons));
+    const shared=await comp.evaluate(()=>buildShareURL());assert.match(shared,/cross-display=composition/);assert.match(shared,/composition-denominator=neurons/);assert.match(shared,/cross-mode=enriched/);
+    await comp.locator('#crossGeneMode').click();
+    await comp.waitForFunction(()=>!document.querySelector('#geneWarning').hidden);
+    await comp.locator('#crossCompositionMode').click();
+    await comp.waitForFunction(()=>document.querySelectorAll('.composition-row').length===3);
+    assert.deepEqual(compErrors,[]);
+    console.log(engine.name()+': shared cell composition counts, sample proportions, denominator, share state and mode switching passed');
+   }finally{await comp.close()}
    const touch=await browser.newPage({hasTouch:true,viewport:{width:390,height:844}});
    try{
     await touch.goto('http://127.0.0.1:8000/');
