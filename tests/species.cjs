@@ -23,6 +23,20 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
    assert(await page.locator('#study-merfish').isChecked());
    await page.locator('label[for="study-merfish"] .study-species-short').click();
    assert(!(await page.locator('#study-merfish').isChecked()));
+   // Feedback is set synchronously, survives overlapping changes, and clears
+   // only when the newest dataset selection finishes rendering.
+   await page.waitForFunction(()=>!document.querySelector('.study-row[aria-busy="true"]')&&!document.querySelector('#study-hmba').disabled,{},{timeout:60000});
+   const feedback=await page.evaluate(()=>{
+    const merfish=document.querySelector('#study-merfish'),hmba=document.querySelector('#study-hmba');
+    merfish.click();const row=merfish.closest('.study-row'),first=row.getAttribute('aria-busy'),height=getComputedStyle(row,'::after').height;
+    hmba.click();const second=hmba.closest('.study-row').getAttribute('aria-busy');
+    merfish.click();hmba.click();
+    return {first,second,height,stillBusy:row.getAttribute('aria-busy')};
+   });
+   assert.deepEqual(feedback,{first:'true',second:'true',height:'3px',stillBusy:'true'});
+   await page.waitForFunction(()=>!document.querySelector('.study-row[aria-busy="true"]')&&document.querySelectorAll('#output canvas').length===6,{},{timeout:60000});
+   assert(!(await page.locator('#study-merfish').isChecked()));assert(!(await page.locator('#study-hmba').isChecked()));
+   console.log(engine.name()+': immediate study loading indicators and rapid-toggle cleanup passed');
    await page.context().route('https://doi.org/**',route=>route.fulfill({body:'Paper link test'}));
    const opened=page.waitForEvent('popup');await page.locator('label[for="study-merfish"] .study-paper a').click();const paper=await opened;await paper.close();
    assert(!(await page.locator('#study-merfish').isChecked()),'Paper link must not toggle dataset');
