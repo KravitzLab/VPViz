@@ -129,6 +129,27 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
    const order=await page.locator('.compare-tile').evaluateAll(els=>els.map(e=>e.dataset.row+':'+e.dataset.species));
    assert.deepEqual(order,['clusters:mouse','clusters:macaque','clusters:baboon','expression:mouse','expression:macaque','expression:baboon']);
    assert.equal(await page.locator('#output').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),3);
+   // The scrollable UMAP grid must reserve the full height of each canvas, even
+   // when multiple rows exceed the analysis pane's height.
+   const viewport=page.viewportSize();
+   for(const size of [{width:1280,height:720},{width:1600,height:480}]){
+    await page.setViewportSize(size);
+    const geometry=await page.locator('#output').evaluate(el=>{
+     const rows=new Map();
+     for(const tile of el.querySelectorAll('.compare-tile')){
+      const box=tile.getBoundingClientRect(),plot=tile.querySelector('canvas').getBoundingClientRect(),row=Number(getComputedStyle(tile).gridRowStart);
+      const bounds=rows.get(row)||{top:Infinity,bottom:-Infinity};
+      bounds.top=Math.min(bounds.top,box.top);bounds.bottom=Math.max(bounds.bottom,box.bottom,plot.bottom);rows.set(row,bounds);
+      if(plot.bottom>box.bottom+1||plot.height<100)return {error:'Canvas exceeds tile or is too short',row,plotHeight:plot.height,boxHeight:box.height};
+     }
+     const ordered=[...rows.entries()].sort((a,b)=>a[0]-b[0]).map(e=>e[1]);
+     return {overlap:ordered.some((r,i)=>i>0&&r.top<ordered[i-1].bottom-1),scrollable:el.scrollHeight>el.clientHeight,rows:ordered.length};
+    });
+    assert(!geometry.error&&!geometry.overlap&&geometry.rows===2,JSON.stringify(geometry));
+    if(size.height===480)assert(geometry.scrollable,'Short viewport must scroll the UMAP grid');
+   }
+   await page.setViewportSize(viewport);
+   console.log(engine.name()+': full-height UMAP rows do not overlap in the pinned scroll pane');
    assert(await page.locator('#output').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
    assert.equal(await page.locator('.compare-cluster-key').count(),3);
    assert.equal(await page.locator('.shared-expression-toolbar .gene-legend').count(),1);
