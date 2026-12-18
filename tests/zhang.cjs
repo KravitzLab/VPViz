@@ -39,7 +39,7 @@ const base='http://127.0.0.1:8000/#view=1&studies=zhang&datasets=zhang_mouse_mer
   await page.locator('#sample').selectOption('Zhuang-ABCA-2');
   await page.waitForFunction(n=>document.querySelector('#status').textContent.includes(n.toLocaleString()+' cells'),q.per_donor[1].qc_pass_cells,{timeout:60000});
   await page.goto('http://127.0.0.1:8000/#view=1&studies=merfish,zhang&datasets=allen_mouse_merfish,zhang_mouse_merfish&tab=Spatial&gene=Lepr');await page.reload();
-  await page.waitForFunction(()=>document.querySelectorAll('.spatial-dataset').length===2&&document.querySelectorAll('.spatial-dataset')[0].textContent.includes('not measured'),{},{timeout:90000});
+  await page.waitForFunction(()=>document.querySelectorAll('.spatial-dataset').length===2&&document.querySelectorAll('.spatial-dataset')[0].textContent.includes('not measured')&&document.querySelectorAll('.spatial-donor').length===3,{},{timeout:90000});
   assert.equal(await page.locator('.spatial-donor').count(),3);
   assert.deepEqual(errors,[]);console.log(engine.name()+': Zhang raw counts, Kim mask, donor sections, shared typing, slicing and separate spatial studies verified');
  }finally{await browser.close()}
