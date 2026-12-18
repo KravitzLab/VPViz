@@ -161,7 +161,7 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
     await info.tap();
     assert.equal(await info.getAttribute('aria-expanded'),'false');
     assert(await touch.locator('#study-yang').isChecked(),'Opening details must not toggle study');
-    assert(await touch.locator('header').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Study strip must not overflow on touch');
+    assert(await touch.locator('header:has(>.study-list)').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Study strip must not overflow on touch');
 
     assert(await touch.locator('#selectAllDatasets').isChecked());
     await touch.locator('#selectAllDatasets').uncheck();
