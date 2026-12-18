@@ -23,20 +23,46 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
    assert(await page.locator('#study-merfish').isChecked());
    await page.locator('label[for="study-merfish"] .study-species-short').click();
    assert(!(await page.locator('#study-merfish').isChecked()));
-   // Feedback is set synchronously, survives overlapping changes, and clears
-   // only when the newest dataset selection finishes rendering.
-   await page.waitForFunction(()=>!document.querySelector('.study-row[aria-busy="true"]')&&!document.querySelector('#study-hmba').disabled,{},{timeout:60000});
-   const feedback=await page.evaluate(()=>{
-    const merfish=document.querySelector('#study-merfish'),hmba=document.querySelector('#study-hmba');
-    merfish.click();const row=merfish.closest('.study-row'),first=row.getAttribute('aria-busy'),height=getComputedStyle(row,'::after').height;
-    hmba.click();const second=hmba.closest('.study-row').getAttribute('aria-busy');
-    merfish.click();hmba.click();
-    return {first,second,height,stillBusy:row.getAttribute('aria-busy')};
+   // Enabling a study must not rebuild an unchanged active analysis.
+   await page.waitForFunction(()=>data?.parts?.length===3&&document.querySelectorAll('#output canvas').length===6,{},{timeout:60000});
+   const unchanged=await page.evaluate(()=>{
+    window.__speedBaseline=data;window.__speedSlice=lastSlice;
+    const merfish=document.querySelector('#study-merfish');merfish.click();
+    return data===window.__speedBaseline&&!merfish.closest('.study-row').hasAttribute('aria-busy');
    });
-   assert.deepEqual(feedback,{first:'true',second:'true',height:'3px',stillBusy:'true'});
+   assert(unchanged,'Study availability alone must not reload the existing analysis');
+   const coldStart=Date.now();await page.locator('#selectAllDatasets').click();
+   await page.waitForFunction(()=>data?.parts?.length===4&&document.querySelectorAll('#output canvas').length===8,{},{timeout:60000});
+   const coldMs=Date.now()-coldStart;
+   const feedback=await page.evaluate(()=>{
+    window.__speedExpanded=data;
+    const checkbox=document.querySelector('#study-merfish'),row=checkbox.closest('.study-row');
+    window.__speedProgress=[];const observer=new MutationObserver(()=>{if(row.dataset.studyProgress)window.__speedProgress.push(Number(row.dataset.studyProgress))});
+    observer.observe(row,{attributes:true,attributeFilter:['data-study-progress']});
+    checkbox.click();
+    return {busy:row.getAttribute('aria-busy'),progress:Number(row.dataset.studyProgress),height:getComputedStyle(row,'::after').height};
+   });
+   assert.deepEqual(feedback,{busy:'true',progress:5,height:'3px'});
    await page.waitForFunction(()=>!document.querySelector('.study-row[aria-busy="true"]')&&document.querySelectorAll('#output canvas').length===6,{},{timeout:60000});
-   assert(!(await page.locator('#study-merfish').isChecked()));assert(!(await page.locator('#study-hmba').isChecked()));
-   console.log(engine.name()+': immediate study loading indicators and rapid-toggle cleanup passed');
+   const reused=await page.evaluate(()=>({dataset:data===window.__speedBaseline,slice:lastSlice===window.__speedSlice,progress:window.__speedProgress,budget:[...combinedCache.values()].reduce((n,d)=>n+d.cells.length,0)}));
+   assert(reused.dataset&&reused.slice,'Returning to a combination must reuse its prepared data and slice');
+   assert(reused.progress.length&&reused.progress.every((p,i,a)=>p>0&&p<100&&(i===0||p>=a[i-1])),'Progress must only advance and remain below 100% while loading');
+   assert(reused.budget<=350000);
+   await page.locator('#study-merfish').check();
+   const warmStart=Date.now();await page.locator('#selectAllDatasets').click();
+   await page.waitForFunction(()=>data===window.__speedExpanded&&document.querySelectorAll('#output canvas').length===8,{},{timeout:60000});
+   console.log(engine.name()+': same four-dataset view: initial '+coldMs+'ms; cached '+(Date.now()-warmStart)+'ms');
+   await page.locator('#study-merfish').uncheck();
+   await page.waitForFunction(()=>!document.querySelector('.study-row[aria-busy="true"]')&&data===window.__speedBaseline&&document.querySelectorAll('#output canvas').length===6,{},{timeout:60000});
+   // Ignore stale completion when real changes overlap.
+   const rapid=await page.evaluate(()=>{
+    const merfish=document.querySelector('#study-merfish'),yang=document.querySelector('#study-yang');
+    merfish.click();yang.click();yang.click();merfish.click();
+    return {yangBusy:yang.closest('.study-row').getAttribute('aria-busy'),merfishBusy:merfish.closest('.study-row').getAttribute('aria-busy')};
+   });
+   assert.deepEqual(rapid,{yangBusy:'true',merfishBusy:'true'});
+   await page.waitForFunction(()=>!document.querySelector('.study-row[aria-busy="true"]')&&data?.sourceDataset==='mouse'&&document.querySelectorAll('#output canvas').length===2,{},{timeout:60000});
+   console.log(engine.name()+': staged progress, unchanged-study fast path, cached combinations and rapid-toggle cleanup passed');
    await page.context().route('https://doi.org/**',route=>route.fulfill({body:'Paper link test'}));
    const opened=page.waitForEvent('popup');await page.locator('label[for="study-merfish"] .study-paper a').click();const paper=await opened;await paper.close();
    assert(!(await page.locator('#study-merfish').isChecked()),'Paper link must not toggle dataset');
