@@ -16,8 +16,8 @@ const engines=process.env.VPVIZ_LOCAL_CHROMIUM?[require('playwright').chromium]:
   const base='http://127.0.0.1:8000/',url=base+'#view=1&studies=pogona&datasets=hain_pogona&tab=UMAP&gene=GAD1&annotationScheme=original';
   await page.goto(url);
   assert.equal(await page.locator('#experimentalDatasets').isChecked(),false);
-  assert.equal(await page.locator('label[for="study-pogona"]').isVisible(),false);
-  assert.equal(await page.locator('label[for="study-axolotl"]').isVisible(),false);
+  assert.equal(await page.locator('button[data-species="hain_pogona"]').isVisible(),false);
+  assert.equal(await page.locator('button[data-species="wang_axolotl"]').isVisible(),false);
   assert.match(await page.locator('#status').innerText(),/Enable them in Settings/);
   await page.locator('#openSettings').click();
   await page.locator('#experimentalDatasets').check();
@@ -51,7 +51,7 @@ const engines=process.env.VPVIZ_LOCAL_CHROMIUM?[require('playwright').chromium]:
   await page.locator('#openSettings').click();
   await page.locator('#experimentalDatasets').uncheck();
   await page.locator('#closeSettings').click();
-  assert.equal(await page.locator('label[for="study-pogona"]').isVisible(),false);
+  assert.equal(await page.locator('button[data-species="hain_pogona"]').isVisible(),false);
   assert.equal(await page.evaluate(()=>activeDatasets.has('hain_pogona')),false);
   assert.equal(await page.evaluate(()=>sourceDatasets.includes('wang_axolotl')),false);
   assert.equal(await page.locator('#experimentalNotice').isVisible(),false);

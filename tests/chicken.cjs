@@ -23,7 +23,7 @@ const engines=process.env.VPVIZ_LOCAL_CHROMIUM?[require('playwright').chromium]:
  const browser=await engine.launch(process.env.VPVIZ_LOCAL_CHROMIUM?{executablePath:process.env.VPVIZ_LOCAL_CHROMIUM,args:['--no-sandbox']}:{});try{
   const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto('http://127.0.0.1:8000/#view=1&studies=chicken&datasets=hecker_chicken&tab=UMAP&gene=GAD1&annotationScheme=original');
-  assert.equal(await page.locator('#study-chicken').isVisible(),false);
+  assert.equal(await page.locator('button[data-species="hecker_chicken"]').isVisible(),false);
   assert.match(await page.locator('#status').innerText(),/Enable them in Settings/);
   await page.locator('#openSettings').click();await page.locator('#experimentalDatasets').check();await page.locator('#closeSettings').click();
   await page.waitForFunction(()=>document.querySelectorAll('#output canvas').length===2,{},{timeout:90000});

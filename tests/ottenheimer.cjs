@@ -234,9 +234,8 @@ async function checkAvailable(browser, origin, engineName) {
     assert(await page.locator('#study-yang').isChecked());
     assert(!(await page.locator('#study-ottenheimer').isChecked()));
     assert(!(await page.locator('#datasetStudy').isVisible()));
-    assert(!(await page.locator('button[data-species="ottenheimer_rat"]').isVisible()));
+    assert(await page.locator('button[data-species="ottenheimer_rat"]').isVisible());
     await checkExpression(page, 'mouse');
-    await page.locator('#study-ottenheimer').check();
     assert(await page.locator('#datasetStudy').isHidden());
     assert(await page.locator('button[data-species="mouse"]').isVisible());
     assert(await page.locator('button[data-species="ottenheimer_mouse"]').isVisible());
@@ -264,8 +263,8 @@ async function checkAvailable(browser, origin, engineName) {
     assert(!(await page.locator('#datasetStudy').isVisible()), 'Only one included rat study');
 
     await page.getByRole('button', {name: 'UMAP', exact: true}).click();
-    await page.locator('.species-stops button[data-species]:visible').first().click();
-   for(const tile of await page.locator('.species-stops button[data-species]:visible').all())if(await tile.getAttribute('aria-pressed')!=='true')await tile.click({modifiers:['Control']});
+    await page.locator('button[data-species="mouse"]').click();
+   for(const id of Object.keys(fixtures)){const tile=page.locator('button[data-species="'+id+'"]');if(await tile.getAttribute('aria-pressed')!=='true')await tile.click({modifiers:['Control']});}
     await page.waitForFunction(() => data?.species === 'harmonized' && data.parts?.length === 5 &&
       document.querySelectorAll('.compare-tile canvas').length === 10);
     const combined = await page.evaluate(async () => {
@@ -310,18 +309,15 @@ async function checkAvailable(browser, origin, engineName) {
     await page.getByRole('button', {name: 'UMAP', exact: true}).click();
 
     await selectMouseStudy(page, 'ottenheimer_mouse');
-    await page.locator('#study-yang').uncheck();
     await ready(page, 'ottenheimer_mouse');
     assert(!(await page.locator('#datasetStudy').isVisible()));
-    assert(!(await page.locator('button[data-species="macaque"]').isVisible()));
+    assert(await page.locator('button[data-species="macaque"]').isVisible());
     assert(await page.locator('button[data-species="ottenheimer_rat"]').isVisible());
-    await page.locator('#study-ottenheimer').click();
-    assert(await page.locator('#study-ottenheimer').isChecked(), 'Final included study cannot be deselected');
-    await page.locator('#study-yang').check();
-    await page.locator('#study-ottenheimer').uncheck();
+    await page.locator('button[data-species="ottenheimer_mouse"]').click({modifiers:['Control']});
+    assert.equal(await page.locator('button[data-species="ottenheimer_mouse"]').getAttribute('aria-pressed'),'true');
+    await selectMouseStudy(page, 'mouse');
     await checkExpression(page, 'mouse');
-    assert(!(await page.locator('#datasetStudy').isVisible()));
-    assert(!(await page.locator('button[data-species="ottenheimer_rat"]').isVisible()));
+    assert(await page.locator('button[data-species="ottenheimer_rat"]').isVisible());
     assert.deepEqual(unexpected, [], 'Every data request used an expected source route');
     assert.deepEqual(errors, []);
     console.log(engineName + ': source routes, per-study totals, discovery, duplicate identities, rat, and comparison isolation passed');

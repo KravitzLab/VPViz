@@ -2,7 +2,7 @@
 
 ## 1. Pick datasets
 
-The checkboxes at the top turn papers on or off. The animal tiles on the left choose which datasets go into your plots.
+All available datasets appear in the animal tiles on the left. Choose tiles to control your plots; the small arrow opens the associated paper without changing your selection. Experimental candidates appear only when enabled in Settings.
 
 - Click one tile to look at that dataset alone.
 - Ctrl/Cmd/Shift-click to add or remove tiles. On a phone, just tap.

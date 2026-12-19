@@ -26,7 +26,7 @@ Before publishing, check the original papers for dissection boundaries, sample m
 
 ### HMBA marmoset Xenium
 
-12,248 VP cells, 300 measured genes, six coronal sections, one male donor. Enable the Xenium study separately to keep the sequencing gene lists intact. Use Spatial to view the measured gene in the VP sections. Unmeasured genes are unavailable, not zero; comparisons across methods are descriptive. [Source and license](https://alleninstitute.github.io/abc_atlas_access/descriptions/HMBA-Spatial-BG.html).
+12,248 VP cells, 300 measured genes, six coronal sections, one male donor. Select the Xenium tile only when you need it; combined gene lists are limited to shared measured features. Use Spatial to view the measured gene in the VP sections. Unmeasured genes are unavailable, not zero; comparisons across methods are descriptive. [Source and license](https://alleninstitute.github.io/abc_atlas_access/descriptions/HMBA-Spatial-BG.html).
 
 ## Allen mouse MERFISH
 

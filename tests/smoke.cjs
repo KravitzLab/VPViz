@@ -9,7 +9,7 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    const page=await browser.newPage({acceptDownloads:true});
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto('http://127.0.0.1:8000/');
-   assert(await page.locator('#selectAllDatasets').isChecked());
+   assert.deepEqual(await page.evaluate(()=>[...activeDatasets]),['mouse','macaque','baboon']);
    await page.locator('button[data-species="mouse"]').click();
    await page.locator('#annotationScheme').selectOption('original');
    await page.waitForFunction(()=>document.querySelectorAll('#output canvas').length===2,{},{timeout:60000});

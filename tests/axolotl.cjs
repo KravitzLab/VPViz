@@ -27,9 +27,8 @@ const base='http://127.0.0.1:8000/#view=1&studies=axolotl&datasets=wang_axolotl'
   assert.equal(await page.evaluate(()=>data.cells.length),667);
   assert.equal(await page.locator('#study-axolotl').isChecked(),true);
   assert.equal(await page.locator('#count-wang_axolotl').textContent(),'667 cells');
-  await page.locator('label[for="study-axolotl"] .study-species-short').hover();
-  assert(await page.locator('#study-axolotl-details').isVisible());
-  assert.match(await page.locator('#study-axolotl-details').innerText(),/667 cells/);
+  assert.match(await page.locator('button[data-species="wang_axolotl"]').getAttribute('title'),/667 cells/);
+  assert(await page.locator('[data-tile="wang_axolotl"] .dataset-paper-link').isVisible());
   assert.match(await page.locator('#datasetWarningButton').innerText(),/Candidate pallidum/);
   const expected={gaba:337,other_transmitter:238,ependymal:55,vascular:13,immune:9,immature:8,glut:4,oligo:3};
   const typed=await page.evaluate(()=>data.cells.reduce((m,c)=>{const info=getAnnotationInfo(c,data);if(!info.sourceLabel)throw Error('Missing source annotation');m[info.id]=(m[info.id]||0)+1;return m},{}));
