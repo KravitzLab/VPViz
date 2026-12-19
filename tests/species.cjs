@@ -14,7 +14,7 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
    await page.setViewportSize({width:1600,height:900});
    await page.waitForFunction(()=>!document.querySelector('#study-merfish').disabled,{},{timeout:60000});
    const strip=await page.locator('.study-row').evaluateAll(rows=>rows.map(r=>{const b=r.getBoundingClientRect();return [b.x,b.y,b.right,b.bottom]}));
-   assert.equal(strip.length,6);assert(strip.every(b=>Math.abs(b[1]-strip[0][1])<1));assert(strip.every((b,i)=>i===0||b[0]>=strip[i-1][2]));
+   assert.equal(strip.length,7);assert(strip.every(b=>Math.abs(b[1]-strip[0][1])<1));assert(strip.every((b,i)=>i===0||b[0]>=strip[i-1][2]));
    assert(!(await page.locator('#study-merfish-details').isVisible()));
    await page.locator('label[for="study-merfish"] .study-species-short').hover();
    assert(await page.locator('#study-merfish-details').isVisible());
