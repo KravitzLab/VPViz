@@ -2,7 +2,7 @@ name: Deploy lightweight VPViz interface
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/deploy-ui.yml', 'app.js', 'index.html', 'assets/**', 'docs/guide/**', 'tests/**', 'pogona-data/**', 'tools/remote_data.py', 'tools/classify_cosmetic.py', 'tools/prepare_marmoset_xenium.py', 'tools/prepare_mouse_merfish.py', 'tools/prepare_zhang_merfish.py', 'tools/prepare_discovery.py', 'tools/prepare_axolotl.py', 'tools/axolotl_gene_symbols.tsv']
+    paths: ['.github/workflows/deploy-ui.yml', 'app.js', 'index.html', 'assets/**', 'docs/guide/**', 'tests/**', 'pogona-data/**', 'chicken-data/**', 'tools/prepare_chicken.py', 'tools/remote_data.py', 'tools/classify_cosmetic.py', 'tools/prepare_marmoset_xenium.py', 'tools/prepare_mouse_merfish.py', 'tools/prepare_zhang_merfish.py', 'tools/prepare_discovery.py', 'tools/prepare_axolotl.py', 'tools/axolotl_gene_symbols.tsv']
 permissions:
   contents: read
   actions: read
@@ -62,7 +62,7 @@ jobs:
           grep -q "app-$script_hash.js" site/index.html
           test "$(du -sb site | cut -f1)" -lt 1000000
       - name: Include verified experimental Pogona dataset
-        run: cp -R pogona-data site/
+        run: cp -R pogona-data chicken-data site/
       - name: Restore VP-only Xenium dataset
         id: xenium-cache
         uses: actions/cache@v4
@@ -164,6 +164,7 @@ jobs:
           node tests/zhang.cjs
           node tests/axolotl.cjs
           node tests/experimental.cjs
+          node tests/chicken.cjs
           node tests/cosmetic.cjs
       - uses: actions/upload-pages-artifact@v3
         with:

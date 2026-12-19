@@ -13,8 +13,8 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
    // The study strip fits on one desktop row, and the label toggles the entire tile.
    await page.setViewportSize({width:1600,height:900});
    await page.waitForFunction(()=>!document.querySelector('#study-merfish').disabled,{},{timeout:60000});
-   assert.equal(await page.locator('.study-row').count(),8);
-   assert.equal(await page.locator('.study-row.experimental-tile[hidden]').count(),2);
+   assert.equal(await page.locator('.study-row').count(),9);
+   assert.equal(await page.locator('.study-row.experimental-tile[hidden]').count(),3);
    for(const tile of await page.locator('.study-row.experimental-tile').all())assert(!(await tile.isVisible()));
    assert(!(await page.locator('#experimentalDatasets').isChecked()));
    const strip=await page.locator('.study-row:not([hidden])').evaluateAll(rows=>rows.map(r=>{const b=r.getBoundingClientRect();return [b.x,b.y,b.right,b.bottom]}));

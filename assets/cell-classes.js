@@ -37,7 +37,8 @@
     wmb:'https://allen-brain-cell-atlas.s3.us-west-2.amazonaws.com/metadata/WMB-taxonomy/20231215/views/cluster_to_cluster_annotation_membership_pivoted.csv',
     wmbDocumentation:'https://alleninstitute.github.io/abc_atlas_access/notebooks/cluster_annotation_tutorial.html',
     axolotl:'https://doi.org/10.6084/m9.figshare.30082183',
-    pogona:'https://doi.org/10.17617/3.TBZ4RG'
+    pogona:'https://doi.org/10.17617/3.TBZ4RG',
+    chicken:'https://doi.org/10.1126/science.adp3957'
   });
   const provenance=Object.freeze({
     version,
@@ -5591,6 +5592,11 @@
       const label=axolotlLabels.get(cell.id),row=axolotlTypes[label];
       if(!row)return unresolved('No reviewed author per-cell annotation for this axolotl cell ID.');
       return {...result(row[0],'Wang author per-cell annotation (broad crosswalk)',label+'; '+row[1]+'. Unverified VP anatomy; source labeling is not independent anatomical validation.',references.axolotl),sourceLabel:label};
+    }
+    if(source==='hecker_chicken'){
+      const label=cell.originalCluster??cell.cluster;
+      if(!['INH_1','INH_2'].includes(label)||cell.author_celltype!==label||cell.celltype!=='GABAergic neurons'||cell.study!=='Hecker 2025')return unresolved('Source inhibitory cluster does not match reviewed chicken candidates.');
+      return {...result('gaba','Hecker source inhibitory class',label+'; author inhibitory neuron label and at least one GABA marker detected. Unverified VP anatomy.',references.chicken),sourceLabel:label};
     }
     if(source==='hain_pogona'){
       if((cell.originalCluster??cell.cluster)!=='TEGABA11'||cell.celltype!=='GABAergic neurons'||cell.developmental_compartment!=='MGE'||cell.study!=='Hain 2022')
