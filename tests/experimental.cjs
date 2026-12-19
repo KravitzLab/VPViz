@@ -38,12 +38,12 @@ const engines=process.env.VPVIZ_LOCAL_CHROMIUM?[require('playwright').chromium]:
     return {order:sampleComparisonOrder,labels,aria:panel.querySelector('canvas').getAttribute('aria-label')};
    }finally{CanvasRenderingContext2D.prototype.fillText=original}
   });
-  assert.deepEqual(display.order,['wang_axolotl','hain_pogona','hecker_chicken','mouse','allen_mouse_merfish','zhang_mouse_merfish','ottenheimer_mouse','ottenheimer_rat','hmba_marmoset_xenium','macaque','hmba_macaque','baboon','human']);
-  const selectorOrder=['mouse','allen_mouse_merfish','zhang_mouse_merfish','ottenheimer_mouse','ottenheimer_rat','hmba_marmoset_xenium','macaque','hmba_macaque','baboon','human','wang_axolotl','hain_pogona','hecker_chicken'];
+  assert.deepEqual(display.order,['lamanna_lamprey','tibi_goldfish','pandey_zebrafish','wang_axolotl','hain_pogona','hecker_chicken','mouse','allen_mouse_merfish','zhang_mouse_merfish','ottenheimer_mouse','ottenheimer_rat','hmba_marmoset_xenium','macaque','hmba_macaque','baboon','human']);
+  const selectorOrder=['mouse','allen_mouse_merfish','zhang_mouse_merfish','ottenheimer_mouse','ottenheimer_rat','hmba_marmoset_xenium','macaque','hmba_macaque','baboon','human','lamanna_lamprey','tibi_goldfish','pandey_zebrafish','wang_axolotl','hain_pogona','hecker_chicken'];
   assert.deepEqual(await page.evaluate(()=>tileOrder),selectorOrder);
   assert.deepEqual(await page.locator('.species-stops button[data-species]').evaluateAll(es=>es.map(e=>e.dataset.species)),selectorOrder);
-  assert.equal(display.labels.filter(x=>x==='Unverified VP').length,3);
-  for(const species of ['Axolotl','Bearded dragon','Chicken'])assert.equal(display.labels[display.labels.indexOf(species)+2],'Unverified VP');
+  assert.equal(display.labels.filter(x=>x==='Unverified VP').length,6);
+  for(const species of ['Lamprey','Goldfish','Zebrafish','Axolotl','Bearded dragon','Chicken'])assert.equal(display.labels[display.labels.indexOf(species)+2],'Unverified VP');
   assert.match(display.aria,/Axolotl · Wang · candidate pallidal \(Unverified VP\)/);
   assert.match(display.aria,/Bearded dragon · Hain · candidate pallidal \(Unverified VP\)/);
   await page.reload();await page.waitForFunction(()=>document.querySelectorAll('#output canvas').length===2,{},{timeout:90000});

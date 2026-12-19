@@ -2,7 +2,7 @@ name: Deploy lightweight VPViz interface
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/deploy-ui.yml', 'app.js', 'index.html', 'assets/**', 'docs/guide/**', 'tests/**', 'pogona-data/**', 'chicken-data/**', 'tools/prepare_chicken.py', 'tools/remote_data.py', 'tools/classify_cosmetic.py', 'tools/prepare_marmoset_xenium.py', 'tools/prepare_mouse_merfish.py', 'tools/prepare_zhang_merfish.py', 'tools/prepare_discovery.py', 'tools/prepare_axolotl.py', 'tools/axolotl_gene_symbols.tsv']
+    paths: ['.github/workflows/deploy-ui.yml', 'app.js', 'index.html', 'assets/**', 'docs/guide/**', 'tests/**', 'pogona-data/**', 'chicken-data/**', 'tools/prepare_chicken.py', 'tools/prepare_fish.py', 'tools/fish_sources/**', 'tools/remote_data.py', 'tools/classify_cosmetic.py', 'tools/prepare_marmoset_xenium.py', 'tools/prepare_mouse_merfish.py', 'tools/prepare_zhang_merfish.py', 'tools/prepare_discovery.py', 'tools/prepare_axolotl.py', 'tools/axolotl_gene_symbols.tsv']
 permissions:
   contents: read
   actions: read
@@ -129,6 +129,20 @@ jobs:
           test -s site/axolotl-data/wang_axolotl/provenance.json
           test -s site/axolotl-data/wang_axolotl/qc.json
           test "$(du -sb site/axolotl-data | cut -f1)" -lt 40000000
+      - name: Restore fish and lamprey candidate bundles
+        id: fish-cache
+        uses: actions/cache@v4
+        with:
+          path: site/fish-data
+          key: vpviz-fish-20261219-${{ hashFiles('tools/prepare_fish.py', 'tools/fish_sources/**') }}
+      - name: Build fish and lamprey from pinned public sources
+        if: steps.fish-cache.outputs.cache-hit != 'true'
+        run: |
+          python3 -m venv /tmp/vpviz-fish-venv
+          /tmp/vpviz-fish-venv/bin/pip install numpy pandas scipy scikit-learn umap-learn openpyxl rdata==1.1.0
+          OPENBLAS_NUM_THREADS=2 NUMBA_NUM_THREADS=2 /tmp/vpviz-fish-venv/bin/python tools/prepare_fish.py --source /tmp/vpviz-fish-src --out site/fish-data --download
+      - name: Verify fish bundle counts and checksums
+        run: VPVIZ_DATA_ONLY=1 node tests/fish.cjs
       - name: Install Chromium for cosmetic smoke
         if: steps.scope.outputs.fast == 'true'
         run: |
@@ -165,6 +179,7 @@ jobs:
           node tests/axolotl.cjs
           node tests/experimental.cjs
           node tests/chicken.cjs
+          node tests/fish.cjs
           node tests/cosmetic.cjs
       - uses: actions/upload-pages-artifact@v3
         with:

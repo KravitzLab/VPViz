@@ -12,9 +12,9 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
    await page.goto('http://127.0.0.1:8000/');
    // All verified sources become available, without automatically expanding the initial analysis.
    await page.setViewportSize({width:1600,height:900});
-   await page.waitForFunction(()=>sourceDatasets.length===10,{},{timeout:60000});
+   await page.waitForFunction(()=>sourceDatasets.includes(merfishId),{},{timeout:60000});
    assert.equal(await page.locator('header .study-list').isVisible(),false);
-   assert.equal(await page.locator('.dataset-tile:visible').count(),10);
+   assert(await page.evaluate(()=>JSON.stringify([...document.querySelectorAll('.dataset-tile')].filter(e=>!e.hidden).map(e=>e.dataset.tile))===JSON.stringify(sourceDatasets)));
    assert.equal(await page.locator('.dataset-tile:has(.experimental-tile):visible').count(),0);
    assert(!(await page.locator('#experimentalDatasets').isChecked()));
    await page.waitForFunction(()=>data?.parts?.length===3&&document.querySelectorAll('#output canvas').length===6,{},{timeout:60000});

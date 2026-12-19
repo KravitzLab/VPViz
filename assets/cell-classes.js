@@ -38,7 +38,8 @@
     wmbDocumentation:'https://alleninstitute.github.io/abc_atlas_access/notebooks/cluster_annotation_tutorial.html',
     axolotl:'https://doi.org/10.6084/m9.figshare.30082183',
     pogona:'https://doi.org/10.17617/3.TBZ4RG',
-    chicken:'https://doi.org/10.1126/science.adp3957'
+    chicken:'https://doi.org/10.1126/science.adp3957',
+    goldfish:'https://doi.org/10.1126/sciadv.adh7693',zebrafish:'https://doi.org/10.1101/gr.277278.122',lamprey:'https://doi.org/10.1038/s41559-023-02170-1'
   });
   const provenance=Object.freeze({
     version,
@@ -5592,6 +5593,13 @@
       const label=axolotlLabels.get(cell.id),row=axolotlTypes[label];
       if(!row)return unresolved('No reviewed author per-cell annotation for this axolotl cell ID.');
       return {...result(row[0],'Wang author per-cell annotation (broad crosswalk)',label+'; '+row[1]+'. Unverified VP anatomy; source labeling is not independent anatomical validation.',references.axolotl),sourceLabel:label};
+    }
+    if(source==='tibi_goldfish'||source==='pandey_zebrafish'||source==='lamanna_lamprey'){
+      const label=cell.originalCluster??cell.cluster;
+      const checks={tibi_goldfish:['Tibi 2023',typeof label==='string'&&label.startsWith('GABA')&&cell.author_celltype===label,'goldfish','Author GABA cluster and marker-selected cells'],pandey_zebrafish:['Pandey 2023',['MGE dual / unresolved','MGE dual / comparator marker-positive'].includes(label)&&cell.author_celltype===null,'zebrafish','GABA marker-positive screen; no author cell type assigned'],lamanna_lamprey:['Lamanna 2023',['TeInh5 / 65','TeInh5 / 69'].includes(label)&&cell.author_celltype==='TeInh5','lamprey','Author inhibitory TeInh5, putative pallidum/subpallial amygdala']};
+      const [study,valid,ref,note]=checks[source];
+      if(!valid||cell.study!==study||cell.celltype!=='GABAergic neurons')return unresolved('Cell does not match the reviewed fish candidate population.');
+      return {...result('gaba',note,label+'; Unverified VP anatomy.',references[ref]),sourceLabel:cell.author_celltype||label};
     }
     if(source==='hecker_chicken'){
       const label=cell.originalCluster??cell.cluster;
