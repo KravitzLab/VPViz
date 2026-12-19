@@ -25,7 +25,10 @@ const base='http://127.0.0.1:8000/#view=1&studies=axolotl&datasets=wang_axolotl'
   await page.waitForFunction(()=>document.querySelectorAll('#output canvas').length===2,{},{timeout:90000});
   assert.equal(await page.evaluate(()=>data.cells.length),667);
   assert.equal(await page.locator('#study-axolotl').isChecked(),true);
-  assert.equal(await page.locator('#count-wang_axolotl').innerText(),'667 cells');
+  assert.equal(await page.locator('#count-wang_axolotl').textContent(),'667 cells');
+  await page.locator('label[for="study-axolotl"] .study-species-short').hover();
+  assert(await page.locator('#study-axolotl-details').isVisible());
+  assert.match(await page.locator('#study-axolotl-details').innerText(),/667 cells/);
   assert.match(await page.locator('#datasetWarningButton').innerText(),/Candidate pallidum/);
   assert(await page.evaluate(()=>data.cells.every(c=>getAnnotationInfo(c,data).id==='unresolved')));
   await page.getByRole('button',{name:'Spatial',exact:true}).click();
