@@ -4,7 +4,6 @@
   const endpoint = 'https://analytics.lex-kravitz.workers.dev/';
   const choiceKey = 'vpviz-analytics-choice-v1';
   const visitorKey = 'vpviz-analytics-visitor-v1';
-  const dialog = document.getElementById('usageDialog');
   const checkbox = document.getElementById('usageConsent');
   const status = document.getElementById('usageStatus');
   let optedOut = false, sent = false, generation = 0;
@@ -38,7 +37,7 @@
     checkbox.disabled = privacy() || !hosted();
     status.textContent = privacy() ? 'Off: your browser requests privacy.' : !hosted() ? 'Off: reporting runs only on the hosted site.' : checkbox.checked ? 'On · optional' : 'Off';
   }
-  document.getElementById('openUsage').onclick = () => { refresh(); dialog.showModal(); };
+  document.getElementById('openSettings').addEventListener('click', refresh);
   checkbox.onchange = () => {
     if (checkbox.checked && hosted() && !privacy()) {
       try { localStorage.setItem(choiceKey,'yes'); optedOut = false; report(); } catch {}

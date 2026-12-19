@@ -1433,7 +1433,7 @@ async function startApp(){
  refreshStudies();
  let view;
  try{view=readShareURL();}catch(e){status.textContent=e.message;return;}
- if(view&&!experimentalAllowed()&&(view.datasets.some(experimentalId)||view.studies.some(s=>['axolotl','pogona'].includes(s)))){waitingExperimentalShare=true;status.textContent='This shared view contains experimental datasets. Enable them in Settings to restore it.';$('experimentalSettings').open=true;return}
+ if(view&&!experimentalAllowed()&&(view.datasets.some(experimentalId)||view.studies.some(s=>['axolotl','pogona'].includes(s)))){waitingExperimentalShare=true;status.textContent='This shared view contains experimental datasets. Enable them in Settings to restore it.';return}
  if(!view){activeDatasets.clear();for(const id of speciesNames)activeDatasets.add(id);applyDatasetSelection();load();checkHumanAvailability();checkOttenheimerAvailability();checkXeniumAvailability();checkMerfishAvailability();checkZhangAvailability();checkAxolotlAvailability();checkPogonaAvailability();return}
  status.textContent='Restoring shared view…';
  await Promise.all([checkHumanAvailability(),checkOttenheimerAvailability(),checkXeniumAvailability(),checkMerfishAvailability(),checkZhangAvailability(),checkAxolotlAvailability(),checkPogonaAvailability()]);
