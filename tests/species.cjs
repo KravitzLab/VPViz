@@ -260,7 +260,7 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
     await touch.waitForFunction(()=>sourceDatasets.includes(merfishId),{},{timeout:60000});
     assert(!(await touch.locator('header .study-list').isVisible()));
     assert(await touch.locator('.species-stops').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Dataset selector must not overflow on touch');
-    assert(await touch.locator('header').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Header must not overflow on touch');
+    assert(await touch.locator('body > header').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Header must not overflow on touch');
     // Clear the existing three-dataset comparison to a single mouse tile.
     await touch.evaluate(()=>chooseSpecies('mouse'));
     const mouse=touch.locator('button[data-species="mouse"]'),macaque=touch.locator('button[data-species="macaque"]'),baboon=touch.locator('button[data-species="baboon"]');
