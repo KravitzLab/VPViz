@@ -548,11 +548,12 @@ function sampleCI(values){
  const half=q*Math.sqrt(values.reduce((s,x)=>s+(x-mean)**2,0)/(n-1)/n);
  return {n,mean,low:mean-half,high:mean+half};
 }
-const sampleComparisonOrder=['mouse',merfishId,zhangId,'ottenheimer_mouse','ottenheimer_rat','macaque','hmba_macaque','baboon',xeniumId,'human',axolotlId,pogonaId];
+// Approximate phylogenetic display order: amphibians, reptiles, rodents, New World monkeys, Old World monkeys, humans. Keep studies of the same species together.
+const sampleComparisonOrder=[axolotlId,pogonaId,'mouse',merfishId,zhangId,'ottenheimer_mouse','ottenheimer_rat',xeniumId,'macaque','hmba_macaque','baboon','human'];
 const sampleComparisonColors={[pogonaId]:'#79b76e',[axolotlId]:'#e3a074',[zhangId]:'#57a9d9',[merfishId]:'#8fc4f2',mouse:'#b39df3',ottenheimer_mouse:'#8e7cf0',ottenheimer_rat:'#5e8df5',macaque:'#46c0b8',hmba_macaque:'#67d4a8',baboon:'#f0a35c',human:'#f07bb5',[xeniumId]:'#e4bb55'};
 const datasetAuthors={mouse:'Yang',[merfishId]:'Allen',[zhangId]:'Zhang',ottenheimer_mouse:'Ottenheimer',ottenheimer_rat:'Ottenheimer',macaque:'Yang',hmba_macaque:'Johansen',baboon:'Yang',human:'Johansen',[xeniumId]:'Dan / Turner',[axolotlId]:'Wang',[pogonaId]:'Hain'};
 const datasetSpeciesLabel=id=>{const sp=datasetSources[id].species;return id===pogonaId?'Bearded dragon':sp[0].toUpperCase()+sp.slice(1)};
-const sampleComparisonLabels=Object.fromEntries(Object.keys(datasetAuthors).map(id=>[id,datasetSpeciesLabel(id)+' · '+datasetAuthors[id]+(experimentalId(id)?' · candidate pallidal':'')]));
+const sampleComparisonLabels=Object.fromEntries(Object.keys(datasetAuthors).map(id=>[id,datasetSpeciesLabel(id)+' · '+datasetAuthors[id]+(experimentalId(id)?' · candidate pallidal (Unverified VP)':'')]));
 // Only the loaded, selected tiles participate, never every dataset in an enabled study.
 function crossSelectedDatasets(d){
  const loaded=new Set(d.parts?d.parts.map(p=>p.id):[d.sourceDataset]);
@@ -581,9 +582,11 @@ function drawSampleComparison(panel,g,results,composition=false){
  const c=document.createElement('canvas');c.width=900;c.height=48+results.length*46;c.dataset.sampleComparison=JSON.stringify(results);if(composition){c.dataset.compositionClass=g;c.setAttribute('role','img');c.setAttribute('aria-label',g+' · sample proportions by dataset')}else c.dataset.gene=g;panel.append(c);
  const ctx=c.getContext('2d'),fg=getComputedStyle(document.body).color,left=135,right=850,maximum=Math.max(0,...results.flatMap(r=>r.samples||[])),limit=maximum>0?maximum*1.1:1,x=v=>left+(right-left)*v/limit;
  c.dataset.axisMax=String(limit);detail.title+=' · Axis: largest observed sample + 10% headroom (1% if all zero or unavailable).';
+ if(results.some(r=>experimentalId(r.id)))detail.title+=' · Unverified VP: experimental pallidal candidates without confirmed VP anatomy.';
+ c.setAttribute('role','img');c.setAttribute('aria-label',g+' · '+(composition?'sample proportions':'sample detection')+' by dataset: '+results.map(r=>sampleComparisonLabels[r.id]).join('; '));
  ctx.font='13px sans-serif';ctx.fillStyle=fg;ctx.textAlign='center';for(let j=0;j<=4;j++)ctx.fillText(Number((limit*j/4).toPrecision(3))+'%',x(limit*j/4),18);
  for(const [j,r] of results.entries()){
-  const y=42+j*46,rowColor=sampleComparisonColors[r.id]||'#a99af2';ctx.fillStyle=rowColor;ctx.textAlign='left';ctx.font='13px sans-serif';ctx.fillText(datasetSpeciesLabel(r.id),5,y-1,125);ctx.globalAlpha=.8;ctx.font='10px sans-serif';ctx.fillText(datasetAuthors[r.id],5,y+12,125);ctx.globalAlpha=1;ctx.font='13px sans-serif';ctx.fillStyle=fg;
+  const y=42+j*46,rowColor=sampleComparisonColors[r.id]||'#a99af2';ctx.fillStyle=rowColor;ctx.textAlign='left';ctx.font='13px sans-serif';ctx.fillText(datasetSpeciesLabel(r.id),5,y-1,125);ctx.globalAlpha=.8;ctx.font='10px sans-serif';ctx.fillText(datasetAuthors[r.id],5,y+12,125);if(experimentalId(r.id)){ctx.globalAlpha=.68;ctx.fillStyle=fg;ctx.font='9px sans-serif';ctx.fillText('Unverified VP',5,y+24,125)}ctx.globalAlpha=1;ctx.font='13px sans-serif';ctx.fillStyle=fg;
   if(!r.samples?.length){ctx.fillText(r.reason||'Unavailable',left,y+4,right-left);continue}
   ctx.fillStyle=rowColor;for(const [k,p] of r.samples.entries()){ctx.globalAlpha=.8;ctx.beginPath();ctx.arc(x(p),y+(k-(r.samples.length-1)/2)*Math.min(5,20/Math.max(1,r.samples.length-1)),4,0,2*Math.PI);ctx.fill()}ctx.globalAlpha=1;const mx=x(r.mean),size=8;ctx.beginPath();ctx.moveTo(mx,y-size);ctx.lineTo(mx+size,y);ctx.lineTo(mx,y+size);ctx.lineTo(mx-size,y);ctx.closePath();ctx.fillStyle=rowColor;ctx.fill();ctx.strokeStyle=fg;ctx.lineWidth=1;ctx.stroke();ctx.fillStyle=fg;ctx.fillText('n='+r.n,right+4,y+4);
  }

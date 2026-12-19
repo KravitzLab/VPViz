@@ -26,6 +26,21 @@ const engines=process.env.VPVIZ_LOCAL_CHROMIUM?[require('playwright').chromium]:
   assert.equal(await page.evaluate(()=>data.cells.length),113);
   assert(await page.locator('#experimentalNotice').isVisible());
   assert.equal(await page.evaluate(async()=>Array.from(await values('GAD1')).filter(x=>x>0).length),95);
+  // Verify cross-species display order and the actual canvas label, including unavailable rows.
+  const display=await page.evaluate(()=>{
+   const labels=[],original=CanvasRenderingContext2D.prototype.fillText;
+   CanvasRenderingContext2D.prototype.fillText=function(text,...args){labels.push(String(text));return original.call(this,text,...args)};
+   try{
+    const panel=document.createElement('div');
+    drawSampleComparison(panel,'GAD1',sampleComparisonOrder.map(id=>({id,samples:[],reason:'Not measured'})));
+    return {order:sampleComparisonOrder,labels,aria:panel.querySelector('canvas').getAttribute('aria-label')};
+   }finally{CanvasRenderingContext2D.prototype.fillText=original}
+  });
+  assert.deepEqual(display.order,['wang_axolotl','hain_pogona','mouse','allen_mouse_merfish','zhang_mouse_merfish','ottenheimer_mouse','ottenheimer_rat','hmba_marmoset_xenium','macaque','hmba_macaque','baboon','human']);
+  assert.equal(display.labels.filter(x=>x==='Unverified VP').length,2);
+  for(const species of ['Axolotl','Bearded dragon'])assert.equal(display.labels[display.labels.indexOf(species)+2],'Unverified VP');
+  assert.match(display.aria,/Axolotl · Wang · candidate pallidal \(Unverified VP\)/);
+  assert.match(display.aria,/Bearded dragon · Hain · candidate pallidal \(Unverified VP\)/);
   await page.reload();await page.waitForFunction(()=>document.querySelectorAll('#output canvas').length===2,{},{timeout:90000});
   assert(await page.locator('#experimentalDatasets').isChecked());
   await page.locator('#openSettings').click();
