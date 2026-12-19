@@ -37,6 +37,9 @@ const engines=process.env.VPVIZ_LOCAL_CHROMIUM?[require('playwright').chromium]:
    }finally{CanvasRenderingContext2D.prototype.fillText=original}
   });
   assert.deepEqual(display.order,['wang_axolotl','hain_pogona','mouse','allen_mouse_merfish','zhang_mouse_merfish','ottenheimer_mouse','ottenheimer_rat','hmba_marmoset_xenium','macaque','hmba_macaque','baboon','human']);
+  const selectorOrder=['mouse','allen_mouse_merfish','zhang_mouse_merfish','ottenheimer_mouse','ottenheimer_rat','hmba_marmoset_xenium','macaque','hmba_macaque','baboon','human','wang_axolotl','hain_pogona'];
+  assert.deepEqual(await page.evaluate(()=>tileOrder),selectorOrder);
+  assert.deepEqual(await page.locator('.species-stops button[data-species]').evaluateAll(es=>es.map(e=>e.dataset.species)),selectorOrder);
   assert.equal(display.labels.filter(x=>x==='Unverified VP').length,2);
   for(const species of ['Axolotl','Bearded dragon'])assert.equal(display.labels[display.labels.indexOf(species)+2],'Unverified VP');
   assert.match(display.aria,/Axolotl · Wang · candidate pallidal \(Unverified VP\)/);
