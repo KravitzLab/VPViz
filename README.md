@@ -57,3 +57,8 @@ Production data hosts are independent: Yang/Fang `/VPViz-data/data/`, HMBA `/VPV
 ## Versioning
 
 Update the visible version in `index.html` with every user-facing release. Use MAJOR.MINOR.PATCH: major for breaking changes, minor for backward-compatible features or new datasets, patch for fixes and small UI improvements. Include the version bump in the same commit as the change whenever possible.
+
+
+### Exploratory axolotl dataset (v0.18.0)
+
+Wang et al. 2026, GSE317755/GSM9477714 adult telencephalon rep3: 667 cells in published spatial cluster 4, author region lateral/medial forebrain bundle. Opt-in only; candidate pallidal region, not confirmed ventral pallidum. See the [dataset guide](docs/guide/datasets.md) and generated provenance for limitations and gene mapping. Build with `python tools/prepare_axolotl.py --source /tmp/axolotl --out site/axolotl-data/wang_axolotl`; original full raw counts, source checksum, and all sparse detection totals are verified; the source gene annotation map is pinned in `tools/axolotl_gene_symbols.tsv`.

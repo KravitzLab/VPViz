@@ -37,3 +37,10 @@ Raw source: [Allen Brain Cell Atlas](https://doi.org/10.1038/s41586-023-06812-z)
 ## Zhang et al. · 2023 MERFISH
 
 1,122 directly measured genes, three wild-type mice (one female, two males). Kim atlas exact VP label 835 identifies 17,615 annotated cells before raw-count availability and nonzero-transcript checks. The fourth specimen has no VP coverage. The first two mice have coronal sections, the third sagittal. Counts, sample labels and original Allen reference cell annotations are retained; section counts are not biological replicates. The Spatial tab separates donors and supports an Allen SI/MA comparison. No imputed expression is used. [Paper](https://doi.org/10.1038/s41586-023-06808-9) · [Data](https://alleninstitute.github.io/abc_atlas_access/descriptions/Zhuang_dataset.html) · CC BY 4.0. The raw full-brain downloads remain outside Git.
+
+
+### Axolotl — Wang et al. (2026), exploratory pallidal candidate
+
+[Paper](https://doi.org/10.1038/s41597-026-06917-w) · [GEO sample](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM9477714)
+
+Optional (not enabled by default). All 667 cells in adult telencephalon rep3 published spatial cluster 4, within the author-labeled lateral/medial forebrain bundle, are retained without marker-based filtering. The 7,566-cell section is displayed as spatial context; surrounding cells are not included in expression statistics. One 20-month male, one section; this region is a plausible pallidal candidate, not established ventral pallidum. Shared cell classes are unresolved, and original groups are author Seurat clusters. Raw counts across 18,876 features are retained; 8,533 display symbols derive from ARTISTA Adult.h5ad (Wei et al. 2022), using unique exact symbols plus two explicit aliases. Other features preserve their AmexG identifiers. Symbol matching does not prove orthology. Do not infer species differences from this single donor or the uncertain anatomical selection.

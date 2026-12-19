@@ -2,7 +2,7 @@ name: Deploy lightweight VPViz interface
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/deploy-ui.yml', 'app.js', 'index.html', 'assets/**', 'docs/guide/**', 'tests/**', 'tools/remote_data.py', 'tools/prepare_marmoset_xenium.py', 'tools/prepare_mouse_merfish.py', 'tools/prepare_zhang_merfish.py', 'tools/prepare_discovery.py']
+    paths: ['.github/workflows/deploy-ui.yml', 'app.js', 'index.html', 'assets/**', 'docs/guide/**', 'tests/**', 'tools/remote_data.py', 'tools/prepare_marmoset_xenium.py', 'tools/prepare_mouse_merfish.py', 'tools/prepare_zhang_merfish.py', 'tools/prepare_discovery.py', 'tools/prepare_axolotl.py', 'tools/axolotl_gene_symbols.tsv']
 permissions:
   contents: read
   pages: write
@@ -92,6 +92,23 @@ jobs:
           test -s site/zhang-data/zhang_mouse_merfish/anatomy.json
           test -s site/zhang-data/zhang_mouse_merfish/provenance.json
           test "$(du -sb site/zhang-data | cut -f1)" -lt 60000000
+      - name: Restore axolotl candidate dataset
+        id: axolotl-cache
+        uses: actions/cache@v4
+        with:
+          path: site/axolotl-data
+          key: vpviz-axolotl-20260128-${{ hashFiles('tools/prepare_axolotl.py', 'tools/axolotl_gene_symbols.tsv', 'tools/prepare_discovery.py') }}
+      - name: Build axolotl candidate dataset from GEO
+        if: steps.axolotl-cache.outputs.cache-hit != 'true'
+        run: |
+          python3 -m venv /tmp/vpviz-axolotl-venv
+          /tmp/vpviz-axolotl-venv/bin/pip install numpy scipy h5py umap-learn
+          OPENBLAS_NUM_THREADS=2 NUMBA_NUM_THREADS=2 /tmp/vpviz-axolotl-venv/bin/python tools/prepare_axolotl.py --source /tmp/vpviz-axolotl-src --out site/axolotl-data/wang_axolotl
+      - name: Check verified axolotl bundle
+        run: |
+          test -s site/axolotl-data/wang_axolotl/provenance.json
+          test -s site/axolotl-data/wang_axolotl/qc.json
+          test "$(du -sb site/axolotl-data | cut -f1)" -lt 40000000
       - name: Install browsers
         run: |
           npm install --no-save playwright
@@ -113,6 +130,7 @@ jobs:
           node tests/xenium.cjs
           node tests/merfish.cjs
           node tests/zhang.cjs
+          node tests/axolotl.cjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
