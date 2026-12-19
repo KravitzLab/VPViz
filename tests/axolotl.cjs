@@ -31,7 +31,19 @@ const base='http://127.0.0.1:8000/#view=1&studies=axolotl&datasets=wang_axolotl'
   assert(await page.locator('#study-axolotl-details').isVisible());
   assert.match(await page.locator('#study-axolotl-details').innerText(),/667 cells/);
   assert.match(await page.locator('#datasetWarningButton').innerText(),/Candidate pallidum/);
-  assert(await page.evaluate(()=>data.cells.every(c=>getAnnotationInfo(c,data).id==='unresolved')));
+  const expected={gaba:337,other_transmitter:238,ependymal:55,vascular:13,immune:9,immature:8,glut:4,oligo:3};
+  const typed=await page.evaluate(()=>data.cells.reduce((m,c)=>{const info=getAnnotationInfo(c,data);if(!info.sourceLabel)throw Error('Missing source annotation');m[info.id]=(m[info.id]||0)+1;return m},{}));
+  assert.deepEqual(typed,expected);
+  assert(await page.evaluate(()=>data.cells.every(c=>c.celltype==='Unclassified'&&c.cluster.startsWith('Seurat '))));
+  assert.equal(await page.evaluate(()=>VPVizCellClasses.classify({...data.cells[0],id:'CELL.unknown'},'wang_axolotl').id),'unresolved');
+  assert.equal(await page.evaluate(()=>VPVizCellClasses.classify({...data.cells[0],section:'Wrong section'},'wang_axolotl').id),'unresolved');
+  await page.getByRole('button',{name:'Cross-species',exact:true}).click();
+  await page.locator('#crossCompositionMode').click();
+  await page.waitForFunction(()=>document.querySelector('.composition-bars'));
+  const composition=await page.locator('.composition-bars').evaluate(e=>JSON.parse(e.dataset.compositionRows));
+  assert.equal(composition[0].total,667);
+  for(const [id,count] of Object.entries(expected))assert.equal(composition[0].counts[id],count);
+  assert.equal(composition[0].counts.unresolved,0);
   await page.getByRole('button',{name:'Spatial',exact:true}).click();
   await page.waitForFunction(()=>document.querySelectorAll('.spatial-section canvas').length===1);
   assert.match(await page.locator('.spatial-dataset').innerText(),/not validated VP/);
@@ -40,7 +52,7 @@ const base='http://127.0.0.1:8000/#view=1&studies=axolotl&datasets=wang_axolotl'
   await page.waitForFunction(()=>document.querySelector('#output canvas')||document.querySelector('#output table'),{},{timeout:90000});
   assert.equal(await page.evaluate(()=>data.cells.length),667);
   assert.deepEqual(errors,[]);
-  console.log(engine.name()+': axolotl candidate raw counts, share URL, UMAP, unresolved classes, spatial context and dot plot verified');
+  console.log(engine.name()+': axolotl candidate raw counts, share URL, UMAP, author classes, composition, spatial context and dot plot verified');
  }finally{await browser.close()}
 }})().catch(e=>{console.error(e);process.exit(1)});
 

@@ -1,4 +1,4 @@
-/* VPViz shared cell classes, version 1.1.
+/* VPViz shared cell classes, version 1.2.
  * A display crosswalk of source annotations, not a new transcriptomic taxonomy.
  * Original annotations and native expression are never changed.
  * WMB neurotransmitter assignments come from Allen's published per-cluster
@@ -13,7 +13,7 @@
   if(root)root.VPVizCellClasses=api;
 })(typeof globalThis==='object'?globalThis:this,function(){
   'use strict';
-  const version='1.1';
+  const version='1.2';
   const catalog=Object.freeze([
     ['gaba','GABAergic neurons','#E46C8B'],
     ['glut','Glutamatergic neurons','#4FA5E8'],
@@ -35,7 +35,9 @@
     yang:'https://doi.org/10.1126/sciadv.adq6017',
     hmba:'https://alleninstitute.github.io/abc_atlas_access/descriptions/HMBA-BG-taxonomy.html',
     wmb:'https://allen-brain-cell-atlas.s3.us-west-2.amazonaws.com/metadata/WMB-taxonomy/20231215/views/cluster_to_cluster_annotation_membership_pivoted.csv',
-    wmbDocumentation:'https://alleninstitute.github.io/abc_atlas_access/notebooks/cluster_annotation_tutorial.html'
+    wmbDocumentation:'https://alleninstitute.github.io/abc_atlas_access/notebooks/cluster_annotation_tutorial.html',
+    axolotl:'https://doi.org/10.6084/m9.figshare.30082183',
+    pogona:'https://doi.org/10.17617/3.TBZ4RG'
   });
   const provenance=Object.freeze({
     version,
@@ -5556,9 +5558,45 @@
     return {...byId.get(id),basis,detail,...(reference?{reference}:{})};
   }
   function unresolved(detail){return result('unresolved','Unresolved source annotation',detail);}
+  // Wang author metadata, Figshare Result.tar.gz (file 60749521), SHA256
+  // 909fe89aede8c40402c53fd0e208100d8fe94c7932e62a4fedefe9e590cea7f0.
+  // Exact Batch Adult_telencephalon_rep3_DP8400015234BL_A4-1_Celltype,
+  // CellID join; author's ST_Celltype250813.ipynb uses this same join.
+  const axolotlSourceGroups={
+    "CMPN":[2464,2479,2525,2561,2582,2606,2662,3025,3030,3075,3094,3103,3154,3187,3215,3225,3249,3258,3298,3305,3317,3323,3331,3335,3360,3369,3383,3424,3438,3450,3472,3476,3486,3490,3494,3497,3512,3534,3538,3545,3561,3565,3576,3579,3582,3601,3604,3614,3623,3635,3644,3647,3654,3657,3665,3668,3671,3674,3679,3685,3694,3697,3698,3708,3709,3716,3725,3730,3752,3776,3778,3783,3786,3796,3802,3808,3822,3833,3835,3845,3857,3877,3887,3888,3917,3919,3924,3927,3970,4007,4011,4018,4036,4061,4067,4073,4074,4083,4089,4101,4114,4118,4161,4173,4174,4187,4192,4209,4231,4235,4243,4256,5457,5473,5489,5500,5520,5543,5551,5568,5617,5645,5646,5656,5699,5700,5728,5729,5760,5767,5770,5792,5800,5801,5812,5834,5835,5862,5927,5937,5944,6028,6046,6060,6061,6098,6133,6144,6155,6156,6175,6199,6276,6278,6294,6309,6316,6334,6357,6365,6383,6385,6391,6402,6433,6438,6460,6471,6513,6524,6532,6541,6542,6558,6563,6588,6596,6597,6602,6611,6656,6681,6693,6707,6712,6750,6761,6777,6785,6788,6792,6830,6843,6845,6852,6853,6857,6887,6898,6914,6915,6936,6960,7011,7018,7019,7028,7034,7065,7105,7111,7131,7144,7172,7175,7197,7302,7303,7304,7330,7350,7372,7385,7393,7424,7439,7446,7463,7488,7519,7566,7671,7674,7704,7737,7770,7904,8396],
+    "CP":[3003,3116,3171,3179,3189,3208,3231,3240,3280,3287,3307,3313,3324,3334,3417,3559,3678,3737,3904,3969,4146,4160,4230,5371,5544,5735,5751,5877,5975,5983,6056,6164,6639,6713,7086,7132,7150],
+    "Endo":[6168],
+    "MCG":[3639,3711,3856,5469,5596,5612,5647,5887,5943],
+    "MSN":[3243,3308,3773,3818,3837,3844,3847,3855,3868,3903,3935,3967,5606,5713,5806,5917,6007,6407,7712,7715,7735],
+    "Oligo":[2638,2721,2788],
+    "VLMC":[3366,3400,3431,3449,3688,3712,3717,3745,3800,3947,3978,6126],
+    "dNBL":[4031],
+    "gadIN":[905,2374,2480,2512,2533,2540,2542,2570,2640,2646,2655,2714,2720,2738,2763,2768,2780,2802,2804,2809,2810,2821,2868,2869,2874,2888,2940,2943,2958,2959,2991,2993,3026,3041,3067,3074,3104,3105,3126,3140,3142,3158,3186,3194,3222,3241,3269,3281,3282,3352,3353,3373,3420,3422,3434,3435,3443,3444,3458,3485,3491,3493,3500,3505,3506,3531,3539,3540,3554,3558,3562,3573,3578,3585,3586,3599,3609,3612,3618,3620,3622,3636,3648,3653,3656,3659,3660,3664,3683,3684,3692,3706,3710,3715,3722,3723,3726,3734,3739,3763,3775,3790,3816,3849,3872,3878,3890,3894,3910,3925,3931,3936,3940,3941,3957,3976,3979,3984,3991,3995,3996,4002,4023,4024,4030,4048,4076,4077,4094,4096,4126,4136,4172,4177,4190,4193,5595,5691,5698,5710,5727,5739,5807,5814,5815,5824,5838,5853,5863,5875,5889,5903,5904,5907,5912,5922,5936,5951,5966,5985,5997,6002,6018,6023,6038,6049,6066,6068,6099,6121,6132,6139,6140,6151,6165,6173,6174,6180,6189,6203,6210,6211,6222,6224,6228,6242,6246,6251,6266,6270,6277,6292,6296,6303,6327,6343,6344,6346,6351,6354,6373,6382,6404,6422,6430,6494,6495,6496,6498,6537,6550,6624,6641,6685,6702,6765,6776,6822,6875,6903,6911,6969,7035,7075,7129,7160,7171,7229,7235,7257,7260,7261,7299,7317,7323,7334,7383,7485,7553,7581,7582,7589,7612,7626,7633,7634,7669,7676,7681,7682,7685,7702,7703,7736,7767,7946],
+    "mpEX":[3987,4107,4120,5533],
+    "obIN":[4225],
+    "obNBL":[3190,4053,4112,4149,5429,5626,6097],
+    "scgnIN":[3063,3526,3544,3628,3798,3956,4127,5472,5618,5958,6128,6216],
+    "sstIN":[2681,2707,2715,2769,2779,2845,2893,2897,2901,2947,2972,2986,3052,3098,3102,3106,3133,3144,3162,3175,3440,3560,3572,3589,3594,3596,3619,3627,3733,3807,6488,7275,7293,7343,7387,7787,7788,7831],
+    "vipIN":[3480,3508,3577,6043,6321,6372,6981,6988,7079],
+    "wntEGC":[3720,4006,4035,4047,4065,4106,4171,5436,5537,5548,5663,5665,5685,5697,6013,6082,6085,6131]
+  };
+  const axolotlLabels=new Map(Object.entries(axolotlSourceGroups).flatMap(([label,ids])=>ids.map(id=>['CELL.'+id,label])));
+  const axolotlTypes={"gadIN":["gaba","Gad-positive inhibitory neuron"],"sstIN":["gaba","Sst-positive inhibitory neuron"],"scgnIN":["gaba","Scgn-positive inhibitory neuron"],"vipIN":["gaba","Vip-positive inhibitory neuron"],"obIN":["gaba","Olfactory bulb inhibitory neuron"],"MSN":["gaba","Medium spiny neuron (source annotation; not validated striatal or VP identity)"],"CMPN":["other_transmitter","Mixed cholinergic, monoaminergic and peptidergic neuronal category; exact transmitter not resolved; may express GABA markers"],"mpEX":["glut","Medial pallium excitatory neuron"],"obNBL":["immature","Olfactory bulb neuroblast"],"dNBL":["immature","Archive neuroblast label; mapped to immature neurons, not a fine homology claim"],"Oligo":["oligo","Oligodendrocyte"],"MCG":["immune","Microglial cell"],"VLMC":["vascular","Vascular leptomeningeal cell"],"Endo":["vascular","Endothelial cell"],"CP":["ependymal","Choroid plexus"],"wntEGC":["ependymal","Archive ependymoglial label; pooled with ependymal / choroid, not a fine homology claim"]};
   function classify(cell,sourceDatasetId){
     if(!cell||typeof cell!=='object')return unresolved('No cell annotation was supplied.');
     const source=sourceDatasetId||cell.sourceDataset||cell.dataset_id;
+    if(source==='wang_axolotl'){
+      if(cell.study!=='Wang 2026'||cell.region!=='Lateral_medial_forebrain_bundle'||cell.spatial_cluster!=='4'||cell.section!=='Adult telencephalon rep3'||cell.sample!=='Adult A')
+        return unresolved('Cell does not match the reviewed axolotl section and candidate territory.');
+      const label=axolotlLabels.get(cell.id),row=axolotlTypes[label];
+      if(!row)return unresolved('No reviewed author per-cell annotation for this axolotl cell ID.');
+      return {...result(row[0],'Wang author per-cell annotation (broad crosswalk)',label+'; '+row[1]+'. Unverified VP anatomy; source labeling is not independent anatomical validation.',references.axolotl),sourceLabel:label};
+    }
+    if(source==='hain_pogona'){
+      if((cell.originalCluster??cell.cluster)!=='TEGABA11'||cell.celltype!=='GABAergic neurons'||cell.developmental_compartment!=='MGE'||cell.study!=='Hain 2022')
+        return unresolved('Source cluster, transmitter label or developmental compartment does not match reviewed Hain candidate cells.');
+      return {...result('gaba','Hain source GABAergic class','TEGABA11; source GABAergic neuronal class, MGE compartment. Unverified VP anatomy.',references.pogona),sourceLabel:'TEGABA11'};
+    }
     if(source==='ottenheimer_mouse'||source==='ottenheimer_rat'){
       const row=wmbMap.get(cell.cluster_label);
       if(!row)return unresolved('The Allen reference cluster is not in this version of the shared-class lookup.');

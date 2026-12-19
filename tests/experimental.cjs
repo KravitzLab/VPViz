@@ -26,6 +26,8 @@ const engines=process.env.VPVIZ_LOCAL_CHROMIUM?[require('playwright').chromium]:
   assert.equal(await page.evaluate(()=>data.cells.length),113);
   assert(await page.locator('#experimentalNotice').isVisible());
   assert.equal(await page.evaluate(async()=>Array.from(await values('GAD1')).filter(x=>x>0).length),95);
+  assert(await page.evaluate(()=>data.cells.every(c=>getAnnotationInfo(c,data).id==='gaba'&&getAnnotationInfo(c,data).sourceLabel==='TEGABA11')));
+  assert.equal(await page.evaluate(()=>VPVizCellClasses.classify({...data.cells[0],cluster:'Other cluster'},'hain_pogona').id),'unresolved');
   // Verify cross-species display order and the actual canvas label, including unavailable rows.
   const display=await page.evaluate(()=>{
    const labels=[],original=CanvasRenderingContext2D.prototype.fillText;

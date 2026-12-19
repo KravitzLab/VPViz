@@ -209,7 +209,7 @@ function downloadClassMap(){
  const map=new Map();
  for(const c of data.cells){
   const source=c.sourceDataset||data.sourceDataset,info=getAnnotationInfo(c,data),original=c.originalCluster||c.cluster;
-  const reference=c.cluster_name||c.original_cluster||original,key=JSON.stringify([source,original,reference,info.id]);
+  const reference=info.sourceLabel||c.cluster_name||c.original_cluster||original,key=JSON.stringify([source,original,reference,info.id]);
   if(!map.has(key))map.set(key,{source_dataset:source,anatomical_confidence:confidence(source),original_cluster:original,reference_cluster:reference,shared_class:info.label,mapping_basis:info.basis,nuclei:0,annotation_scheme:'shared-'+VPVizCellClasses.version});
   map.get(key).nuclei++;
  }
@@ -617,7 +617,7 @@ function renderComposition(d,ids){
  const choices=[...(!neuronOnly?[{id:'neurons',label:'All neurons'}]:[]),...classes];
  if(!choices.some(c=>c.id===compositionOptions.cellClass))compositionOptions.cellClass='gaba';
  const select=$('compositionClass');select.replaceChildren(...choices.map(c=>new Option(c.label,c.id)));select.value=compositionOptions.cellClass;$('compositionDenominator').value=compositionOptions.denominator;
- const note=document.createElement('p');note.className='composition-note';note.textContent='Shared cell classes · '+(neuronOnly?'classified neurons only':'all selected profiles (including unresolved)')+' · respects the current slice. Proportions describe captured profiles, not unbiased tissue abundance.';out.append(note);
+ const note=document.createElement('p');note.className='composition-note';note.textContent='Shared cell classes · '+(neuronOnly?'classified neurons only':'all selected profiles (including unresolved)')+' · respects the current slice. Proportions describe captured profiles, not unbiased tissue abundance.';if(hasExperimental(d))note.textContent+=' Experimental rows use broad author cell-type annotations; VP anatomy remains unverified. Axolotl CMPN is grouped as other transmitter neurons, not exclusively cholinergic.';out.append(note);
  const bars=document.createElement('div');bars.className='composition-bars';bars.dataset.compositionRows=JSON.stringify(rows);out.append(bars);
  const title=document.createElement('h3');title.textContent='Pooled cell composition';bars.append(title);
  const legend=document.createElement('div');legend.className='composition-legend';

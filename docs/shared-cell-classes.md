@@ -1,5 +1,45 @@
 # Shared cell classes
 
+## Experimental candidates (crosswalk 1.2, VPViz 0.19.6)
+
+The Wang axolotl H5AD bundle originally retained per-section Seurat cluster labels
+and did not contain the authors' integrated cell-type annotation. The separate
+[Figshare release](https://doi.org/10.6084/m9.figshare.30082183), Result.tar.gz
+(file 60749521, SHA-256
+`909fe89aede8c40402c53fd0e208100d8fe94c7932e62a4fedefe9e590cea7f0`),
+contains `All_Stage_250909.meta.csv.gz` (SHA-256
+`3da54bc276224b68f0c6a331132dc64032d25a1c95a218b2e49cb3194d0076a9`).
+Filter Batch exactly to
+`Adult_telencephalon_rep3_DP8400015234BL_A4-1_Celltype` (7,566 unique IDs).
+Join `CellID` to the candidate manifest's `cells[].id` and import
+`Celltype250811` for all 667 unique candidate IDs. This is the same
+section/ID join used by the authors in Code/ST_Celltype250813.ipynb.
+The original Seurat clusters, region, expression and embeddings are unchanged.
+The integrated annotation metadata has different count totals from the shipped
+H5AD layer; the annotation join is by section and cell ID, not by counts.
+Neither these totals nor broad labels independently validate VP anatomy.
+
+| Source labels | Shared class | Cells |
+|---|---|---:|
+| gadIN, sstIN, scgnIN, vipIN, obIN, MSN | GABAergic | 337 |
+| CMPN | Other transmitter neurons | 238 |
+| mpEX | Glutamatergic | 4 |
+| obNBL, dNBL | Immature neurons | 8 |
+| CP, wntEGC | Ependymal / choroid | 55 |
+| Endo, VLMC | Vascular | 13 |
+| MCG | Microglia / immune | 9 |
+| Oligo | Oligodendrocytes | 3 |
+
+CMPN is the author's pooled cholinergic/monoaminergic/peptidergic category;
+it does not resolve an individual transmitter (178/238 detect GAD1 and 191/238
+detect SLC32A1 in the shipped matrix). It is not assigned wholesale to cholinergic
+or GABAergic. The archive's wntEGC and dNBL names are retained and grouped broadly,
+not forced into a mammalian fine subtype. Some source-labeled nonneuronal cells
+also have GABA marker signal; annotations are not an independent validation of
+cell purity or neurotransmission. The 113 Hain TEGABA11 cells already have the
+source GABAergic neuronal label and MGE assignment; all map to GABAergic.
+Both datasets remain **Unverified VP**, opt-in only.
+
 ## HMBA macaque extension (crosswalk 1.1, VPViz 0.10.0)
 
 The anatomically selected rhesus macaque VeP cohort contains 11,057 nuclei and
