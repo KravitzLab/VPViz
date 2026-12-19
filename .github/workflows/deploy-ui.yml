@@ -2,9 +2,10 @@ name: Deploy lightweight VPViz interface
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/deploy-ui.yml', 'app.js', 'index.html', 'assets/**', 'docs/guide/**', 'tests/**', 'pogona-data/**', 'tools/remote_data.py', 'tools/prepare_marmoset_xenium.py', 'tools/prepare_mouse_merfish.py', 'tools/prepare_zhang_merfish.py', 'tools/prepare_discovery.py', 'tools/prepare_axolotl.py', 'tools/axolotl_gene_symbols.tsv']
+    paths: ['.github/workflows/deploy-ui.yml', 'app.js', 'index.html', 'assets/**', 'docs/guide/**', 'tests/**', 'pogona-data/**', 'tools/remote_data.py', 'tools/classify_cosmetic.py', 'tools/prepare_marmoset_xenium.py', 'tools/prepare_mouse_merfish.py', 'tools/prepare_zhang_merfish.py', 'tools/prepare_discovery.py', 'tools/prepare_axolotl.py', 'tools/axolotl_gene_symbols.tsv']
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 concurrency:
@@ -16,7 +17,23 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Classify changes since last successful deployment
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 tests/cosmetic_scope.py
+          fast=false
+          if [ "${{ github.event_name }}" = push ] && [ "${{ github.ref }}" = refs/heads/main ]; then
+            base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-ui.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""' || true)
+            fast=$(python3 tools/classify_cosmetic.py "$base" "$GITHUB_SHA")
+          fi
+          echo "fast=$fast" >> "$GITHUB_OUTPUT"
+          echo "Cosmetic-only fast path: $fast"
       - name: Verify independent data host before publishing
+        if: steps.scope.outputs.fast != 'true'
         run: python3 tools/remote_data.py --wait
       - name: Assemble lightweight interface
         run: |
@@ -38,6 +55,7 @@ jobs:
           node --check assets/recompute-umap.js
           node --check assets/umap-worker.js
           node --check assets/guide.js
+          node --check assets/analytics.js
           script_hash=$(sha256sum app.js | cut -c1-16)
           cp app.js "site/app-$script_hash.js"
           sed -i "s|src=\"app.js\"|src=\"app-$script_hash.js\"|" site/index.html
@@ -111,11 +129,23 @@ jobs:
           test -s site/axolotl-data/wang_axolotl/provenance.json
           test -s site/axolotl-data/wang_axolotl/qc.json
           test "$(du -sb site/axolotl-data | cut -f1)" -lt 40000000
+      - name: Install Chromium for cosmetic smoke
+        if: steps.scope.outputs.fast == 'true'
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Quick cosmetic smoke with real data
+        if: steps.scope.outputs.fast == 'true'
+        run: |
+          python3 tools/remote_data.py --serve > /tmp/vpviz-http.log 2>&1 &
+          node tests/cosmetic.cjs
       - name: Install browsers
+        if: steps.scope.outputs.fast != 'true'
         run: |
           npm install --no-save playwright
           npx playwright install --with-deps chromium firefox
       - name: Test production data routing and analysis
+        if: steps.scope.outputs.fast != 'true'
         env:
           VPVIZ_TEST_DATA: test-data
           VPVIZ_REQUIRE_HMBA_MACAQUE: '1'
@@ -134,6 +164,7 @@ jobs:
           node tests/zhang.cjs
           node tests/axolotl.cjs
           node tests/experimental.cjs
+          node tests/cosmetic.cjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

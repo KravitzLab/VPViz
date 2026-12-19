@@ -1,0 +1,32 @@
+// Quick visual-release smoke test against real production-routed mouse data.
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{const browser=await chromium.launch({headless:true});try{
+ const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto('http://127.0.0.1:8000/#view=1&studies=yang&datasets=mouse&tab=UMAP&gene=Drd2&multi=Drd2,Gad2');
+ await page.waitForFunction(()=>document.querySelectorAll('#output canvas').length===2,{},{timeout:90000});
+ assert.equal(await page.evaluate(()=>data.cells.length),38130);
+ assert(await page.locator('#output canvas').first().isVisible());
+ assert(await page.locator('button[data-species="mouse"]').isVisible());
+ assert(await page.locator('#gene').isVisible());
+ await page.locator('#openSettings').click();
+ assert(await page.locator('#settingsDrawer').isVisible());
+ assert(!(await page.locator('#experimentalDatasets').isChecked()));
+ assert(await page.locator('#usageConsent').isDisabled());
+ await page.locator('#dark').uncheck();
+ assert.equal(await page.evaluate(()=>document.documentElement.style.colorScheme),'light');
+ await page.locator('#dark').check();
+ await page.locator('#closeSettings').click();
+ await page.locator('#openGuide').click();
+ await page.getByRole('heading',{name:'VPViz user guide'}).waitFor();
+ await page.locator('#guideClose').click();
+ await page.getByRole('button',{name:'Dot plot',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('.compact-dot canvas'),{},{timeout:60000});
+ assert(await page.locator('.compact-dot canvas').first().isVisible());
+ await page.setViewportSize({width:390,height:844});
+ await page.locator('#openSettings').click();
+ assert(await page.locator('#settingsDrawer').evaluate(e=>e.getBoundingClientRect().width<=innerWidth&&e.scrollWidth<=e.clientWidth+1));
+ await page.locator('#closeSettings').click();
+ assert.deepEqual(errors,[]);
+ console.log('Cosmetic smoke: production mouse data, UMAP, dot plot, settings, help and mobile drawer verified');
+}finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});
