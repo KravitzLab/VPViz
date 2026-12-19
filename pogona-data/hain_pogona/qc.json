@@ -1,0 +1,14 @@
+{
+  "candidate_only": true,
+  "cells": 113,
+  "donors": 6,
+  "genes": 21217,
+  "markers": {
+    "GAD1": 95,
+    "NKX2-1": 83,
+    "LHX8": 88,
+    "PPP1R1B": 13,
+    "CHAT": 0
+  },
+  "expression_sha256": "ec7fc111bb08c7474d4a7b5251c375f129484077d4892e8e86c26631c2aa5c02"
+}

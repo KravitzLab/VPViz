@@ -21,6 +21,7 @@ const base='http://127.0.0.1:8000/#view=1&studies=axolotl&datasets=wang_axolotl'
  const browser=await engine.launch();
  try{
   const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>localStorage.setItem('vpviz-experimental-datasets','true'));
   await page.goto(base+'&tab=UMAP&gene=GAD1&annotationScheme=original');
   await page.waitForFunction(()=>document.querySelectorAll('#output canvas').length===2,{},{timeout:90000});
   assert.equal(await page.evaluate(()=>data.cells.length),667);
@@ -42,3 +43,4 @@ const base='http://127.0.0.1:8000/#view=1&studies=axolotl&datasets=wang_axolotl'
   console.log(engine.name()+': axolotl candidate raw counts, share URL, UMAP, unresolved classes, spatial context and dot plot verified');
  }finally{await browser.close()}
 }})().catch(e=>{console.error(e);process.exit(1)});
+

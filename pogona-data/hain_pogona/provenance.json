@@ -1,0 +1,16 @@
+{
+  "source_doi": "10.17617/3.TBZ4RG",
+  "paper_doi": "10.1126/science.abp8202",
+  "license": "CC0 1.0 (dataset catalog)",
+  "species": "Pogona vitticeps",
+  "selection": "All TEGABA11 cells from Telencephalon and assigned Subpallium; 113 cells from 6 animals",
+  "anatomical_confidence": "Candidate pallidal; not validated VP",
+  "evidence": "MGE-like expression relative to LGE and other MGE populations. Exploratory registration to a cross-species reptile atlas did not selectively localize markers to VP. No mammal-trained classifier or anatomically confirmed VP cells.",
+  "expression": "Original H5AD X float32 values. expm1 summed across 21,217 genes is approximately 10000 per cell; no renormalization. Detection means X > 0.",
+  "embedding": "Original H5AD X_umap restricted to candidate cells. No recomputed UMAP features supplied.",
+  "orthology": "Source gene symbols only; not verified one-to-one orthology.",
+  "sources": [
+    "https://doi.org/10.1126/science.abp8202",
+    "https://doi.org/10.17617/3.TBZ4RG"
+  ]
+}

@@ -4,12 +4,17 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const dataBase=document.querySelector('meta[name="vpviz-data-root"]')?.content||'data/';
 const humanBase=document.querySelector('meta[name="vpviz-human-root"]')?.content||dataBase;
 const ottenheimerBase=document.querySelector('meta[name="vpviz-ottenheimer-root"]')?.content||dataBase;
-const xeniumId='hmba_marmoset_xenium',merfishId='allen_mouse_merfish',zhangId='zhang_mouse_merfish',axolotlId='wang_axolotl';
+const xeniumId='hmba_marmoset_xenium',merfishId='allen_mouse_merfish',zhangId='zhang_mouse_merfish',axolotlId='wang_axolotl',pogonaId='hain_pogona';
+const experimentalId=id=>id===axolotlId||id===pogonaId;
+const experimentalAllowed=()=>$('experimentalDatasets').checked;
+const confidence=id=>experimentalId(id)?'Candidate pallidal (not validated VP)':'Standard dataset';
+const hasExperimental=d=>!!d&&(experimentalId(d.sourceDataset)||d.parts?.some(p=>experimentalId(p.id)));
 const spatialId=id=>id===xeniumId||id===merfishId||id===zhangId||id===axolotlId;
 const isSpatial=d=>spatialId(d?.sourceDataset),hasSpatial=d=>isSpatial(d)||d?.parts?.some(p=>spatialId(p.id));
 const isXenium=d=>d?.sourceDataset===xeniumId, hasXenium=d=>isXenium(d)||d?.parts?.some(p=>p.id===xeniumId);
-const profileUnit=d=>isSpatial(d)?'cells':hasSpatial(d)?'profiles':'nuclei';
+const profileUnit=d=>isSpatial(d)||d?.sourceDataset===pogonaId?'cells':hasSpatial(d)||d?.parts?.some(p=>p.id===pogonaId)?'profiles':'nuclei';
 const datasetSources={
+ [pogonaId]:{species:'pogona',study:'Hain 2022',label:'Bearded dragon · candidate pallidal',base:'pogona-data/'},
  [axolotlId]:{species:'axolotl',study:'Wang 2026',label:'Axolotl · pallidal candidate',base:'axolotl-data/'},
  [zhangId]:{species:'mouse',study:'Zhang MERFISH',label:'Mouse · Zhang MERFISH',base:'zhang-data/'},
  [merfishId]:{species:'mouse',study:'Allen MERFISH',label:'Mouse · MERFISH',base:'merfish-data/'},
@@ -35,6 +40,7 @@ function validateDataset(d){
 }
 async function fetchData(url){const r=await fetch(url,{signal:AbortSignal.timeout(35000)});if(!r.ok)throw Error('Data request failed (HTTP '+r.status+').');return r}
 async function manifest(id){
+ if(experimentalId(id)&&!experimentalAllowed())throw Error('Enable experimental datasets in Settings first.');
  if(manifestCache.has(id))return manifestCache.get(id);
  if(pendingManifests.has(id))return pendingManifests.get(id);
  const pending=fetchManifest(id).finally(()=>pendingManifests.delete(id));
@@ -43,13 +49,14 @@ async function manifest(id){
 async function fetchManifest(id){
  const r=await fetchData(dataURL(id,'index.json')),bytes=await r.arrayBuffer(),d=JSON.parse(new TextDecoder().decode(bytes)),source=datasetSources[id];
  d.sourceManifestSHA256=await VPVizUMAP.sha256(bytes);
- if(d.species!==source.species||d.encoding!=='u16-gzip'||!Array.isArray(d.cells)||!Array.isArray(d.genes)||!Array.isArray(d.totals)||d.totals.length!==d.cells.length||((id.startsWith('ottenheimer_')||id==='hmba_macaque')&&d.dataset_id!==id))throw Error('Invalid source dataset: '+id);
+ if(d.species!==source.species||d.encoding!==(id===pogonaId?'f32-packed-gzip':'u16-gzip')||!Array.isArray(d.cells)||!Array.isArray(d.genes)||(id!==pogonaId&&(!Array.isArray(d.totals)||d.totals.length!==d.cells.length))||((id.startsWith('ottenheimer_')||id==='hmba_macaque')&&d.dataset_id!==id))throw Error('Invalid source dataset: '+id);
  if(id===xeniumId&&(d.dataset_id!==id||d.study!=='HMBA Xenium'||d.assay!=='Xenium'||d.genes.length!==300||d.cells.length!==12248||d.cells.some(c=>c.region!=='VeP'||c.sample!=='CJ23.56.004'||!Number.isFinite(c.spatial_x)||!Number.isFinite(c.spatial_y)||!c.section)))throw Error('Invalid marmoset Xenium source');
  if(id===merfishId&&(d.dataset_id!==id||d.assay!=='MERFISH'||d.genes.length!==500||d.cells.length<1||d.cells.length>16440||d.cells.some(c=>c.kim_id!==835||!Number.isFinite(c.spatial_x)||!Number.isFinite(c.spatial_y)||!c.section)))throw Error('Invalid mouse MERFISH source');
  if(id===zhangId&&(d.dataset_id!==id||d.study!=='Zhang MERFISH'||d.assay!=='MERFISH'||d.genes.length!==1122||d.cells.length>17615||new Set(d.cells.map(c=>c.sample)).size!==3||d.cells.some(c=>c.kim_id!==835||!Number.isFinite(c.spatial_x)||!Number.isFinite(c.spatial_y)||!c.section||!['coronal','sagittal'].includes(c.plane))))throw Error('Invalid Zhang MERFISH source');
+ if(id===pogonaId&&(d.dataset_id!==id||d.study!=='Hain 2022'||d.candidate_only!==true||d.genes.length!==21217||d.cells.length!==113||new Set(d.cells.map(c=>c.sample)).size!==6||d.cells.some(c=>c.cluster!=='TEGABA11'||c.region!=='Telencephalon')))throw Error('Invalid Pogona candidate source');
  if(id===axolotlId&&(d.dataset_id!==id||d.study!=='Wang 2026'||d.assay!=='Stereo-seq'||d.genes.length!==18876||d.cells.length!==667||d.cells.some(c=>c.spatial_cluster!=='4'||c.region!=='Lateral_medial_forebrain_bundle'||c.sample!=='Adult A'||!Number.isFinite(c.spatial_x)||!Number.isFinite(c.spatial_y)||!c.section)||!Array.isArray(d.spatial_context)||d.spatial_context.length!==7566||d.spatial_context.filter(p=>p[2]===true).length!==667))throw Error('Invalid axolotl candidate source');
  if(id==='hmba_macaque'&&(d.study!=='HMBA'||d.cells.some(c=>c.study!=='HMBA'||c.region!=='VeP')))throw Error('Invalid HMBA macaque source annotations');
- d.sourceDataset=id;d.displayLabel=id.startsWith('ottenheimer_')||id==='hmba_macaque'||spatialId(id)?source.label:d.species;
+ d.sourceDataset=id;d.displayLabel=id.startsWith('ottenheimer_')||id==='hmba_macaque'||spatialId(id)||experimentalId(id)?source.label:d.species;
  validateDataset(d);manifestCache.set(id,d);return d;
 }
 function suggestGenes(value=''){if(!data)return;const q=value.trim().toLowerCase();const matches=[];for(const gene of (tab==='Spatial'?[...new Set(spatialParts(data).flatMap(p=>p.d.genes))]:data.genes)){if(!q||gene.toLowerCase().startsWith(q)){matches.push(gene);if(matches.length>=100)break}}$('genes').innerHTML=matches.map(g=>'<option value="'+esc(g)+'">').join('')}
@@ -77,7 +84,7 @@ function applyPanel(){
  $('multi').value=found.join(',');
  if(box)box.textContent=found.length+' of '+requested.length+' available'+(missing.length?' · Missing: '+missing.join(', '):'');
 }
-const yangSpecies=['mouse','macaque','baboon'];let sourceSpecies=[...yangSpecies],sourceDatasets=[...yangSpecies];let hmbaReady=[],ottenheimerReady=[],xeniumReady=false,merfishReady=false,zhangReady=false,axolotlReady=false;
+const yangSpecies=['mouse','macaque','baboon'];let sourceSpecies=[...yangSpecies],sourceDatasets=[...yangSpecies];let hmbaReady=[],ottenheimerReady=[],xeniumReady=false,merfishReady=false,zhangReady=false,axolotlReady=false,pogonaReady=false;
 // Cache only recent prepared combinations; source manifests and gene vectors
 // retain their existing independent caches. Bound extra cell copies in memory.
 const combinedCache=new Map(),combinedCellBudget=350000,sourceLookups=new WeakMap(),sourceCellByCopy=new WeakMap();
@@ -100,7 +107,7 @@ async function loadCombined(onProgress=()=>{},isCurrent=()=>true){
   const d=await manifest(id),source=datasetSources[id],lookup=sourceLookup(d);
   onProgress(10+32*++completed/requestedDatasets.length,'Loaded '+completed+' of '+requestedDatasets.length+' datasets',false);
   const speciesLabel=source.species[0].toUpperCase()+source.species.slice(1);
-  const label=speciesCounts.get(source.species)>1?speciesLabel+' · '+source.study:id.startsWith('ottenheimer_')||spatialId(id)?source.label:speciesLabel;
+  const label=speciesCounts.get(source.species)>1?speciesLabel+' · '+source.study:id.startsWith('ottenheimer_')||spatialId(id)||experimentalId(id)?source.label:speciesLabel;
   return {id,species:source.species,label,prefix:multipleStudies?label:source.species,d,lookup};
  }));
  if(!isCurrent())return null;
@@ -115,11 +122,11 @@ async function loadCombined(onProgress=()=>{},isCurrent=()=>true){
    const c=p.d.cells[i];
    const copy={...c,study:c.study||datasetSources[p.id].study,sourceDataset:p.id,sourceSpecies:p.species,sourcePrefix:p.prefix,originalCluster:c.cluster,id:p.id+': '+c.id,cluster:p.prefix+' · '+c.cluster,sample:c.sample==null||String(c.sample).trim()===''?null:p.prefix+' · '+c.sample};
    sourceCellByCopy.set(copy,c);cells.push(copy);
-   totals.push(p.d.totals[i]);
+   totals.push(p.d.totals?.[i]??null);
   }
   await onProgress(46+19*cells.length/totalCells,'Combining cell annotations');if(!isCurrent())return null;
  }
- return rememberCombined(key,validateDataset({species:'harmonized',displayLabel:'Compare',genes,cells,totals,parts,encoding:'combined',units:parts.some(p=>p.id===axolotlId)?'Shared measured symbols only · axolotl candidate, not validated VP; symbol matching is not verified orthology':parts.some(p=>spatialId(p.id))?'Shared measured symbols only · targeted imaging vs sequencing; normalization and detection sensitivity differ':parts.some(p=>datasetSources[p.id].study!=='Yang/Fang')?'log1p(CP10K) · study-specific gene denominators; shared symbols are not verified orthology':'log1p(CP10K) · shared symbols, not verified orthology',embedding:'Separate source-study UMAPs'}));
+ return rememberCombined(key,validateDataset({species:'harmonized',displayLabel:'Compare',genes,cells,totals,parts,encoding:'combined',units:parts.some(p=>experimentalId(p.id))?'Shared measured symbols only · experimental candidate pallidal cells, not validated VP; source normalization and orthology may differ':parts.some(p=>spatialId(p.id))?'Shared measured symbols only · targeted imaging vs sequencing; normalization and detection sensitivity differ':parts.some(p=>datasetSources[p.id].study!=='Yang/Fang')?'log1p(CP10K) · study-specific gene denominators; shared symbols are not verified orthology':'log1p(CP10K) · shared symbols, not verified orthology',embedding:'Separate source-study UMAPs'}));
 }
 // Cache source vectors independently of the current species combination.
 const sourceGeneCache=new Map();
@@ -128,7 +135,12 @@ async function decodeGene(d,idx,id=d.sourceDataset){
  const key=JSON.stringify([id,d.sourceManifestSHA256,idx]);
  return cachedGene(sourceGeneCache,key,()=>readSourceGene(d,idx,id));
 }
+const packedExpression=new WeakMap();
 async function readSourceGene(d,idx,id){
+ if(id===pogonaId){
+  let promise=packedExpression.get(d);if(!promise){promise=(async()=>{const raw=await binary('expression.bin.gz',id);const buf=await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();if(buf.byteLength!==4*d.genes.length*d.cells.length)throw Error('Invalid Pogona packed data');const a=new Float32Array(buf);if(a.some(x=>!Number.isFinite(x)||x<0))throw Error('Invalid Pogona expression');return a})();packedExpression.set(d,promise);promise.catch(()=>packedExpression.delete(d));}
+  const a=await promise;return Float64Array.from(a.subarray(idx*d.cells.length,(idx+1)*d.cells.length));
+ }
  const path='genes/'+idx+'.bin.gz';
  let buf;
  const r=await fetchData(dataURL(id,path));buf=await r.arrayBuffer();
@@ -180,7 +192,7 @@ function orderedAnnotationGroups(groups){
  const order=new Map(VPVizCellClasses.catalog.map(c=>[c.label,c.order]));
  return groups.sort((a,b)=>(order.get(a.split(' · ').at(-1))??999)-(order.get(b.split(' · ').at(-1))??999)||a.localeCompare(b));
 }
-function annotationSummary(row){return useSharedClasses()?{...row,status:row.status||'',annotation_scheme:'shared-'+VPVizCellClasses.version}:{...row,annotation_scheme:'original'}}
+function annotationSummary(row){if(hasExperimental(data))row={...row,experimental_context:'Includes candidate pallidal cells; not validated VP'};return useSharedClasses()?{...row,status:row.status||'',annotation_scheme:'shared-'+VPVizCellClasses.version}:{...row,annotation_scheme:'original'}}
 function populationClass(c,d=data){
  if(!useSharedClasses())return majorCellClass(c);
  const id=getAnnotationInfo(c,d).id;
@@ -198,7 +210,7 @@ function downloadClassMap(){
  for(const c of data.cells){
   const source=c.sourceDataset||data.sourceDataset,info=getAnnotationInfo(c,data),original=c.originalCluster||c.cluster;
   const reference=c.cluster_name||c.original_cluster||original,key=JSON.stringify([source,original,reference,info.id]);
-  if(!map.has(key))map.set(key,{source_dataset:source,original_cluster:original,reference_cluster:reference,shared_class:info.label,mapping_basis:info.basis,nuclei:0,annotation_scheme:'shared-'+VPVizCellClasses.version});
+  if(!map.has(key))map.set(key,{source_dataset:source,anatomical_confidence:confidence(source),original_cluster:original,reference_cluster:reference,shared_class:info.label,mapping_basis:info.basis,nuclei:0,annotation_scheme:'shared-'+VPVizCellClasses.version});
   map.get(key).nuclei++;
  }
  const rows=[...map.values()],keys=Object.keys(rows[0]),quote=x=>'"'+String(x??'').replace(/"/g,'""')+'"';
@@ -248,7 +260,7 @@ function restoreSlice(d,state){
  }
  const note=$('sliceTransferNote');note.textContent=skipped.length?'Not carried over: '+[...new Set(skipped)].join(', ')+'. Review your slice.':'';
 }
-async function load(paintProgress=false){const slice=data?captureSlice(data):(pendingSlice||captureSlice(null));pendingSlice=slice;$('datasetWarning').hidden=true;$('comparisonInfo').hidden=true;subsetUMAP.clear();const seq=++loadEpoch;++epoch;data=null;cache=new Map();lastSlice=null;lastGenomeResult=null;out.innerHTML='';status.removeAttribute('title');status.removeAttribute('aria-description');status.textContent='Downloading nucleus annotations…';if($('selectionSummary'))$('selectionSummary').textContent='Loading dataset…';try{const progress=(pct,stage,paint=true)=>updateStudyProgress(seq,pct,stage,paint);await progress(5,'Preparing dataset selection');if(seq!==loadEpoch)return;const combined=$('species').value==='harmonized';if(!combined)await progress(manifestCache.has(selectedDataset())?65:10,manifestCache.has(selectedDataset())?'Reusing loaded dataset':'Downloading dataset annotations',false);const d=combined?await loadCombined(progress,()=>seq===loadEpoch):await manifest(selectedDataset());if(seq!==loadEpoch)return;await progress(70,'Preparing annotations');if(seq!==loadEpoch)return;validateDataset(d);data=d;lastSlice=datasetSlices.get(d)||null;syncDatasetNote(d);status.textContent='Preparing '+d.cells.length.toLocaleString()+' nuclei…';suggestGenes($('gene').value);if(sharedStartup)localSliceFilters.set(sliceDatasetKey(d),{sample:slice.sample,cluster:slice.cluster});restoreSlice(d,slice);pendingSlice=null;if(!sharedStartup){$('overlayGenes').value='';if(tab!=='Spatial'&&!resolve($('gene').value))$('gene').value=d.genes[0];}else if(!resolve($('gene').value)&&tab!=='Find markers'&&tab!=='Dot plot'&&tab!=='Spatial'&&!(tab==='Cross-species'&&$('panel').value)&&!compositionActive()){status.textContent='Shared gene is unavailable in the selected datasets.';sharedStartup=null;return;}const comparisonGenes=[...new Set($('second').value.split(',').map(x=>resolve(x.trim())).filter(Boolean))];$('second').value=(comparisonGenes.length?comparisonGenes:[d.genes[Math.min(1,d.genes.length-1)]]).join(', ');syncFilterSliders();if($('panel').value)applyPanel();else if(hasSpatial(d)&&!sharedStartup){const requested=$('multi').value.split(',').map(x=>x.trim()).filter(Boolean),valid=requested.map(resolve).filter(Boolean);if(valid.length!==requested.length){$('multi').value=valid.join(',')||d.genes[0];$('panelStatus').textContent='Unavailable in selected datasets: '+requested.filter(g=>!resolve(g)).join(', ')}}sharedStartup=null;await progress(80,'Applying selection');if(seq!==loadEpoch)return;await render(progress)}catch(e){if(seq===loadEpoch)loadFailure(e)}finally{if(seq===loadEpoch)clearStudyProgress()}}
+async function load(paintProgress=false){const slice=data?captureSlice(data):(pendingSlice||captureSlice(null));pendingSlice=slice;$('datasetWarning').hidden=true;$('comparisonInfo').hidden=true;subsetUMAP.clear();const seq=++loadEpoch;++epoch;data=null;$('experimentalNotice').hidden=true;cache=new Map();lastSlice=null;lastGenomeResult=null;out.innerHTML='';status.removeAttribute('title');status.removeAttribute('aria-description');status.textContent='Downloading nucleus annotations…';if($('selectionSummary'))$('selectionSummary').textContent='Loading dataset…';try{const progress=(pct,stage,paint=true)=>updateStudyProgress(seq,pct,stage,paint);await progress(5,'Preparing dataset selection');if(seq!==loadEpoch)return;const combined=$('species').value==='harmonized';if(!combined)await progress(manifestCache.has(selectedDataset())?65:10,manifestCache.has(selectedDataset())?'Reusing loaded dataset':'Downloading dataset annotations',false);const d=combined?await loadCombined(progress,()=>seq===loadEpoch):await manifest(selectedDataset());if(seq!==loadEpoch)return;await progress(70,'Preparing annotations');if(seq!==loadEpoch)return;validateDataset(d);data=d;lastSlice=datasetSlices.get(d)||null;syncDatasetNote(d);status.textContent='Preparing '+d.cells.length.toLocaleString()+' nuclei…';suggestGenes($('gene').value);if(sharedStartup)localSliceFilters.set(sliceDatasetKey(d),{sample:slice.sample,cluster:slice.cluster});restoreSlice(d,slice);pendingSlice=null;if(!sharedStartup){$('overlayGenes').value='';if(tab!=='Spatial'&&!resolve($('gene').value))$('gene').value=d.genes[0];}else if(!resolve($('gene').value)&&tab!=='Find markers'&&tab!=='Dot plot'&&tab!=='Spatial'&&!(tab==='Cross-species'&&$('panel').value)&&!compositionActive()){status.textContent='Shared gene is unavailable in the selected datasets.';sharedStartup=null;return;}const comparisonGenes=[...new Set($('second').value.split(',').map(x=>resolve(x.trim())).filter(Boolean))];$('second').value=(comparisonGenes.length?comparisonGenes:[d.genes[Math.min(1,d.genes.length-1)]]).join(', ');syncFilterSliders();if($('panel').value)applyPanel();else if(hasSpatial(d)&&!sharedStartup){const requested=$('multi').value.split(',').map(x=>x.trim()).filter(Boolean),valid=requested.map(resolve).filter(Boolean);if(valid.length!==requested.length){$('multi').value=valid.join(',')||d.genes[0];$('panelStatus').textContent='Unavailable in selected datasets: '+requested.filter(g=>!resolve(g)).join(', ')}}sharedStartup=null;await progress(80,'Applying selection');if(seq!==loadEpoch)return;await render(progress)}catch(e){if(seq===loadEpoch)loadFailure(e)}finally{if(seq===loadEpoch)clearStudyProgress()}}
 async function binary(path,id=data?.sourceDataset||selectedDataset()){const r=await fetchData(dataURL(id,path));return r.arrayBuffer()}
 // Keep completed vectors bounded by both gene count and memory. Concurrent
 // callers share pending work, but failures are never retained in the cache.
@@ -273,7 +285,7 @@ async function values(g){
  if(!g)throw Error('Gene not found');
  const d=data,store=cache;
  // A single source already has its own cache; do not retain a duplicate entry.
- if(d.encoding==='u16-gzip')return decodeGene(d,geneIndex(d).exact.get(g));
+ if(d.encoding==='u16-gzip'||d.encoding==='f32-packed-gzip')return decodeGene(d,geneIndex(d).exact.get(g));
  return cachedGene(store,g,async()=>{
   const idx=geneIndex(d).exact.get(g);
   if(idx===undefined)throw Error('Gene not found');
@@ -296,7 +308,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')hideClusterTooltips(
 // Export the plot bitmap and its actual display metadata, not the surrounding UI.
 function exportPlotPNG(c,metadata){
  const dark=$('dark').checked,bg=dark?'#151515':'#ffffff',fg=dark?'#f1f1f1':'#202020';
- const title=metadata.title,subtitle=metadata.subtitle,entries=metadata.entries||[],pad=18,width=Math.max(740,c.width+pad*2);
+ const title=metadata.title,subtitle=metadata.subtitle+(hasExperimental(data)?' · Includes experimental candidate pallidal cells (not validated VP)':''),entries=metadata.entries||[],pad=18,width=Math.max(740,c.width+pad*2);
  const copy=document.createElement('canvas'),k=copy.getContext('2d');
  k.font='13px sans-serif';
  const rows=[];let row=[],used=0;
@@ -413,7 +425,7 @@ function scatter(c,ids,x,y,color){
  return nextColor=>{for(const p of points)p.color=nextColor(p.i);redraw()};
 }
 function color(v,lo,hi){const q=Math.max(0,Math.min(1,(v-lo)/(hi-lo||1)));return 'hsl('+(250-230*q)+' 75% '+(30+25*q)+'%)'}
-function table(rows,displayLimit=rows.length){if(!rows.length)return;rows=rows.map(annotationSummary);const keys=Object.keys(rows[0]);out.insertAdjacentHTML('beforeend','<table><thead><tr>'+keys.map(k=>'<th>'+esc(k)+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(0,displayLimit).map(o=>'<tr>'+keys.map(k=>'<td>'+esc(typeof o[k]==='number'?Number(o[k].toFixed(4)):o[k])+'</td>').join('')+'</tr>').join('')+'</tbody></table>');const b=document.createElement('button');b.textContent='Download CSV';b.onclick=()=>{const q=x=>'"'+String(x).replace(/"/g,'""')+'"',csv=[keys.map(q).join(','),...rows.map(r=>keys.map(k=>q(r[k])).join(','))].join('\n'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download='VPViz-summary.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};out.append(b)}
+function table(rows,displayLimit=rows.length){if(!rows.length)return;rows=rows.map(annotationSummary);const keys=Object.keys(rows[0]);out.insertAdjacentHTML('beforeend','<table><thead><tr>'+keys.map(k=>'<th>'+esc(k)+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(0,displayLimit).map(o=>'<tr>'+keys.map(k=>'<td>'+esc(typeof o[k]==='number'?Number(o[k].toFixed(4)):o[k])+'</td>').join('')+'</tr>').join('')+'</tbody></table>');const b=document.createElement('button');b.textContent='Download CSV';b.onclick=()=>{const q=x=>'"'+String(x).replace(/"/g,'""')+'"',csv=[keys.map(q).join(','),...rows.map(r=>keys.map(k=>q(r[k])).join(','))].join('\n'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download=hasExperimental(data)?'VPViz-summary-experimental.csv':'VPViz-summary.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};out.append(b)}
 const genomeCache=new WeakMap();
 let lastGenomeResult=null;
 const equalIndices=(a,b)=>a===b||(a.length===b.length&&a.every((x,i)=>x===b[i]));
@@ -536,11 +548,11 @@ function sampleCI(values){
  const half=q*Math.sqrt(values.reduce((s,x)=>s+(x-mean)**2,0)/(n-1)/n);
  return {n,mean,low:mean-half,high:mean+half};
 }
-const sampleComparisonOrder=['mouse',merfishId,zhangId,'ottenheimer_mouse','ottenheimer_rat','macaque','hmba_macaque','baboon',xeniumId,'human',axolotlId];
-const sampleComparisonColors={[axolotlId]:'#e3a074',[zhangId]:'#57a9d9',[merfishId]:'#8fc4f2',mouse:'#b39df3',ottenheimer_mouse:'#8e7cf0',ottenheimer_rat:'#5e8df5',macaque:'#46c0b8',hmba_macaque:'#67d4a8',baboon:'#f0a35c',human:'#f07bb5',[xeniumId]:'#e4bb55'};
-const datasetAuthors={mouse:'Yang',[merfishId]:'Allen',[zhangId]:'Zhang',ottenheimer_mouse:'Ottenheimer',ottenheimer_rat:'Ottenheimer',macaque:'Yang',hmba_macaque:'Johansen',baboon:'Yang',human:'Johansen',[xeniumId]:'Dan / Turner',[axolotlId]:'Wang'};
-const datasetSpeciesLabel=id=>{const sp=datasetSources[id].species;return sp[0].toUpperCase()+sp.slice(1)};
-const sampleComparisonLabels=Object.fromEntries(Object.keys(datasetAuthors).map(id=>[id,datasetSpeciesLabel(id)+' · '+datasetAuthors[id]]));
+const sampleComparisonOrder=['mouse',merfishId,zhangId,'ottenheimer_mouse','ottenheimer_rat','macaque','hmba_macaque','baboon',xeniumId,'human',axolotlId,pogonaId];
+const sampleComparisonColors={[pogonaId]:'#79b76e',[axolotlId]:'#e3a074',[zhangId]:'#57a9d9',[merfishId]:'#8fc4f2',mouse:'#b39df3',ottenheimer_mouse:'#8e7cf0',ottenheimer_rat:'#5e8df5',macaque:'#46c0b8',hmba_macaque:'#67d4a8',baboon:'#f0a35c',human:'#f07bb5',[xeniumId]:'#e4bb55'};
+const datasetAuthors={mouse:'Yang',[merfishId]:'Allen',[zhangId]:'Zhang',ottenheimer_mouse:'Ottenheimer',ottenheimer_rat:'Ottenheimer',macaque:'Yang',hmba_macaque:'Johansen',baboon:'Yang',human:'Johansen',[xeniumId]:'Dan / Turner',[axolotlId]:'Wang',[pogonaId]:'Hain'};
+const datasetSpeciesLabel=id=>{const sp=datasetSources[id].species;return id===pogonaId?'Bearded dragon':sp[0].toUpperCase()+sp.slice(1)};
+const sampleComparisonLabels=Object.fromEntries(Object.keys(datasetAuthors).map(id=>[id,datasetSpeciesLabel(id)+' · '+datasetAuthors[id]+(experimentalId(id)?' · candidate pallidal':'')]));
 // Only the loaded, selected tiles participate, never every dataset in an enabled study.
 function crossSelectedDatasets(d){
  const loaded=new Set(d.parts?d.parts.map(p=>p.id):[d.sourceDataset]);
@@ -623,7 +635,7 @@ function renderComposition(d,ids){
  const details=document.createElement('details');details.className='sample-data-details';const summary=document.createElement('summary');summary.textContent='Cell composition counts & sample data';details.append(summary);out.append(details);
  const exportRows=[];
  for(const r of rows)for(const x of [{...r,sample:'',level:'dataset'},...r.samples.map(s=>({...s,level:'sample'}))])for(const c of choices){
-  const n=compositionDenominator(x),count=compositionNumerator(x,c.id);exportRows.push({dataset:sampleComparisonLabels[r.id],dataset_id:r.id,level:x.level,sample:x.sample,cell_class:c.label,cell_class_id:c.id,denominator:compositionOptions.denominator,selected_profiles:x.total,denominator_n:n,class_n:count,percent:n?100*count/n:'',annotation_scheme:'shared-'+VPVizCellClasses.version});
+  const n=compositionDenominator(x),count=compositionNumerator(x,c.id);exportRows.push({dataset:sampleComparisonLabels[r.id],dataset_id:r.id,anatomical_confidence:confidence(r.id),level:x.level,sample:x.sample,cell_class:c.label,cell_class_id:c.id,denominator:compositionOptions.denominator,selected_profiles:x.total,denominator_n:n,class_n:count,percent:n?100*count/n:'',annotation_scheme:'shared-'+VPVizCellClasses.version});
  }
  const selectedRows=exportRows.filter(r=>r.cell_class_id===selected.id),keys=Object.keys(exportRows[0]||{});
  const tbl=document.createElement('table');tbl.innerHTML='<thead><tr><th>Dataset</th><th>Sample</th><th>Count</th><th>Denominator</th><th>%</th></tr></thead><tbody>'+selectedRows.map(r=>'<tr><td>'+esc(r.dataset)+'</td><td>'+esc(r.level==='dataset'?'Pooled':r.sample)+'</td><td>'+r.class_n+'</td><td>'+r.denominator_n+'</td><td>'+(r.percent===''?'N/A':r.percent.toFixed(2))+'</td></tr>').join('')+'</tbody>';details.append(tbl);
@@ -793,7 +805,7 @@ function crossSpeciesDiscovery(panel,d,ids,seq){
     const h=document.createElement('h3');h.textContent=title;result.append(h);
     const t=document.createElement('table'),head=t.createTHead().insertRow();keys.forEach(k=>{const th=document.createElement('th');const [prefix,id]=k.split(':');th.textContent=id?((prefix==='group'?labelFor(id):sampleComparisonLabels[id]||id)+({positive:' anchor+ %',negative:' anchor− %',observed:' observed %',expected:' expected %',enrichment:' × chance'}[prefix]||'')):({gene:'Gene',target_pct:'Target %',other_pct:'Other mean %',difference_pp:'Difference (pp)',minimum_advantage_pp:'Min. advantage (pp)',panel:'Marker panel',coverage:'Genes shared / panel',minimum_pct:'Minimum %',mean_pct:'Mean %',maximum_pct:'Maximum %',range_pp:'Range (pp)',target_association_pp:'Target association (pp)',other_association_pp:'Other association (pp)',absolute_difference_pp:'Absolute difference (pp)'}[k]||k);head.append(th)});
     const body=t.createTBody();for(const row of rows.slice(0,100)){const tr=body.insertRow();for(const k of keys){const td=tr.insertCell();td.textContent=typeof row[k]==='number'?row[k].toFixed(2):row[k];if(clickable&&k==='gene'){const b=document.createElement('button');b.textContent=row[k];td.replaceChildren(b);b.onclick=()=>{const g=resolve(row[k]);if(!g){b.title='Not available in current selection';return}if(anchors){const anchorResolved=resolve(anchorGene);if(!anchorResolved){b.title='Anchor unavailable in current selection';return}$('gene').value=anchorResolved;$('second').value=g;[...$('tabs').children].find(b=>b.textContent==='Co-expression').click()}else{$('gene').value=g;render()}}}}}result.append(t);
-    const download=document.createElement('button');download.textContent='Download CSV';download.onclick=()=>{const q=x=>'"'+String(x??'').replace(/"/g,'""')+'"',url=URL.createObjectURL(new Blob([[keys.map(q).join(','),...rows.map(r=>keys.map(k=>q(r[k])).join(','))].join('\n')],{type:'text/csv'})),link=document.createElement('a');link.href=url;link.download='VPViz-cross-species-'+(clickable?'genes':'panels')+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};result.append(download);
+    const download=document.createElement('button');download.textContent='Download CSV';download.onclick=()=>{const q=x=>'"'+String(x??'').replace(/"/g,'""')+'"',url=URL.createObjectURL(new Blob([[keys.map(q).join(','),...rows.map(r=>keys.map(k=>q(r[k])).join(','))].join('\n')],{type:'text/csv'})),link=document.createElement('a');link.href=url;link.download='VPViz-cross-species-'+(hasExperimental(data)?'experimental-':'')+(clickable?'genes':'panels')+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};result.append(download);
    };
    const sortRows=(a,b)=>(sortKey==='range_pp'?a[sortKey]-b[sortKey]:b[sortKey]-a[sortKey])||(kind==='conserved'?b.minimum_pct-a.minimum_pct:0);
    rows.sort((a,b)=>sortRows(a,b)||a.gene.localeCompare(b.gene));
@@ -1062,7 +1074,7 @@ function dotPlot(groups,by,genes,vs){
  for(const pop of populations){
   if(!pop.groups.length){emptyComparison(pop,'Dot plot');continue}
   const compact=!!pop.name,left=190,dx=36,dy=useSharedClasses()?21:compact?15:17,top=Math.max(44,Math.min(120,Math.ceil(Math.max(...genes.map(g=>g.length))*5.5))),width=left+genes.length*dx+16,height=top+pop.groups.length*dy+10;
-  const c=compactCanvas(pop.name?pop.name+' · Dot plot':'Dot plot','Dot area = fraction of selected nuclei detected. Color = mean log1p(CP10K) including zeros; shared across species.',width,height,'compact-dot',pop.parent);c.dataset.colorMax=String(max);
+  const c=compactCanvas(pop.name?pop.name+' · Dot plot':'Dot plot','Dot area = fraction of selected nuclei detected. Color = mean expression including zeros; shared across species. See dataset normalization notes.',width,height,'compact-dot',pop.parent);c.dataset.colorMax=String(max);
   c.dataset.groupLabels=JSON.stringify(pop.groups.map(group=>plotLabel(group,pop)));
   const ctx=c.getContext('2d');ctx.font=(compact&&!useSharedClasses()?'10':'11')+'px system-ui';ctx.fillStyle=getComputedStyle(document.body).color;
   genes.forEach((g,j)=>{ctx.save();ctx.translate(left+(j+.5)*dx,top-7);ctx.rotate(-Math.PI/3);ctx.textAlign='left';ctx.fillText(g,0,0);ctx.restore()});
@@ -1082,7 +1094,7 @@ function detectedDistribution(indices,v,scale,bins){
 function violinPlot(g,ids,groups,by,v){
  let hi=0;for(const i of ids)hi=Math.max(hi,v[i]);
  const scale=hi||1,bins=48,rows=[];
- const note=document.createElement('div');note.className='compact-chart-key';note.textContent='Detected nuclei only · detection % shown separately · log1p(CP10K)'+(useSharedClasses()?' · — No assigned nuclei in selection':'');out.append(note);
+ const note=document.createElement('div');note.className='compact-chart-key';note.textContent='Detected nuclei only · detection % shown separately · source-normalized expression'+(useSharedClasses()?' · — No assigned nuclei in selection':'');out.append(note);
  for(const pop of plotPopulations(groups,by,ids)){
   if(!pop.groups.length){emptyComparison(pop,g+' · Expression');continue}
   const compact=!!pop.name,left=compact?116:190,right=compact?53:80,plotWidth=compact?135:270,width=left+plotWidth+right,top=22,dy=useSharedClasses()?21:compact?15:18,height=top+pop.groups.length*dy+30;
@@ -1108,7 +1120,7 @@ function violinPlot(g,ids,groups,by,v){
 }
 function syncSidebar(){
  const spatialButton=[...$('tabs').children].find(b=>b.textContent==='Spatial');spatialButton.hidden=!hasSpatial(data);if(tab==='Spatial'&&!hasSpatial(data)&&data){tab='UMAP';for(const b of $('tabs').children)b.classList.toggle('active',b.textContent===tab)}
- syncDiscoverySidebar();subsetUMAP.show(tab==='UMAP');
+ syncDiscoverySidebar();subsetUMAP.show(tab==='UMAP'&&!(data?.sourceDataset===pogonaId||data?.parts?.some(p=>p.id===pogonaId)));
  const near=$('umapGeneControls'),side=$('expressionControls'),umap=tab==='UMAP',cross=tab==='Cross-species';
  // Move existing controls rather than duplicating inputs.
  for(const id of ['primaryControl','overlayControl','dotplotControls']){
@@ -1203,19 +1215,22 @@ const tileOrder=Object.keys(tileLabels);
 const tileGrid=document.querySelector('.species-stops');tileGrid.querySelector('[data-species="harmonized"]').remove();
 for(const id of ['ottenheimer_mouse','hmba_macaque',merfishId,zhangId]){const template=tileGrid.querySelector('[data-species="'+datasetSources[id].species+'"]');const b=template.cloneNode(true);b.dataset.species=id;tileGrid.append(b);}
 tileGrid.querySelector('[data-species="rat"]').dataset.species='ottenheimer_rat';
-for(const id of tileOrder){const b=tileGrid.querySelector('[data-species="'+id+'"]');b.lastChild.textContent=datasetSpeciesLabel(id);const author=document.createElement('small');author.className='dataset-author';author.textContent=datasetAuthors[id];b.append(author);b.setAttribute('aria-label',tileLabels[id]);b.title=tileLabels[id]+' · '+datasetSources[id].study;tileGrid.append(b);}
+for(const id of tileOrder){const b=tileGrid.querySelector('[data-species="'+id+'"]');b.lastChild.textContent=datasetSpeciesLabel(id);const author=document.createElement('small');author.className='dataset-author';author.textContent=datasetAuthors[id];b.append(author);b.setAttribute('aria-label',tileLabels[id]);b.title=tileLabels[id]+' · '+datasetSources[id].study;if(experimentalId(id)){b.classList.add('experimental-tile');const badge=document.createElement('small');badge.className='experimental-label';badge.textContent='Candidate pallidal';b.append(badge)}tileGrid.append(b);}
 function refreshStudies(){
- const yang=$('study-yang'),hmba=$('study-hmba'),ottenheimer=$('study-ottenheimer'),xenium=$('study-xenium'),merfish=$('study-merfish'),zhang=$('study-zhang'),axolotl=$('study-axolotl');
- axolotl.disabled=!axolotlReady;if(!axolotlReady)axolotl.checked=false;
+ const yang=$('study-yang'),hmba=$('study-hmba'),ottenheimer=$('study-ottenheimer'),xenium=$('study-xenium'),merfish=$('study-merfish'),zhang=$('study-zhang'),axolotl=$('study-axolotl'),pogona=$('study-pogona');
+ const allowed=experimentalAllowed();
+ for(const s of ['axolotl','pogona'])$('study-'+s).closest('.study-row').hidden=!allowed;
+ pogona.disabled=!allowed||!pogonaReady;if(pogona.disabled)pogona.checked=false;
+ axolotl.disabled=!allowed||!axolotlReady;if(axolotl.disabled)axolotl.checked=false;
  zhang.disabled=!zhangReady;if(!zhangReady)zhang.checked=false;
  merfish.disabled=!merfishReady;if(!merfishReady)merfish.checked=false;
  xenium.disabled=!xeniumReady;if(!xeniumReady)xenium.checked=false;
  hmba.disabled=!hmbaReady.length;ottenheimer.disabled=!ottenheimerReady.length;
  if(!hmbaReady.length)hmba.checked=false;if(!ottenheimerReady.length)ottenheimer.checked=false;
- yang.disabled=!hmbaReady.length&&!ottenheimerReady.length&&!xeniumReady&&!merfishReady&&!zhangReady&&!axolotlReady;
- if(!yang.checked&&!hmba.checked&&!ottenheimer.checked&&!xenium.checked&&!merfish.checked&&!zhang.checked&&!axolotl.checked)yang.checked=true;
- sourceDatasets=[...(yang.checked?yangSpecies:[]),...(hmba.checked?hmbaReady:[]),...(ottenheimer.checked?ottenheimerReady:[]),...(xenium.checked?[xeniumId]:[]),...(merfish.checked?[merfishId]:[]),...(zhang.checked?[zhangId]:[]),...(axolotl.checked?[axolotlId]:[])];
- sourceSpecies=['mouse','rat','macaque','baboon','marmoset','human','axolotl'].filter(species=>sourceDatasets.some(id=>datasetSources[id].species===species));
+ yang.disabled=!hmbaReady.length&&!ottenheimerReady.length&&!xeniumReady&&!merfishReady&&!zhangReady&&axolotl.disabled&&pogona.disabled;
+ if(!yang.checked&&!hmba.checked&&!ottenheimer.checked&&!xenium.checked&&!merfish.checked&&!zhang.checked&&!axolotl.checked&&!pogona.checked)yang.checked=true;
+ sourceDatasets=[...(yang.checked?yangSpecies:[]),...(hmba.checked?hmbaReady:[]),...(ottenheimer.checked?ottenheimerReady:[]),...(xenium.checked?[xeniumId]:[]),...(merfish.checked?[merfishId]:[]),...(zhang.checked?[zhangId]:[]),...(axolotl.checked?[axolotlId]:[]),...(pogona.checked?[pogonaId]:[])];
+ sourceSpecies=['mouse','rat','macaque','baboon','marmoset','human','axolotl','pogona'].filter(species=>sourceDatasets.some(id=>datasetSources[id].species===species));
  speciesNames=tileOrder.filter(id=>sourceDatasets.includes(id));
  speciesSlider.max=String(speciesNames.length-1);speciesSlider.disabled=speciesNames.length===1;
  tileGrid.style.setProperty('--species-columns',Math.min(5,speciesNames.length));
@@ -1232,8 +1247,10 @@ function syncDatasetPicker(preferred){
  $('datasetStudyControl').hidden=true;
 }
 function syncDatasetNote(d){
+ $('experimentalNotice').hidden=!hasExperimental(d);
  const sources=d.parts?.map(p=>p.id)||[d.sourceDataset],reprocessed=sources.filter(id=>id?.startsWith('ottenheimer_'));
- const note=$('datasetNote');note.replaceChildren();const spatial=hasSpatial(d);$('datasetWarningButton').textContent=sources.includes(axolotlId)?'⚠ Candidate pallidum':spatial?'⚠ Targeted panel':'⚠ Reprocessed';$('datasetWarning').hidden=!reprocessed.length&&!spatial;$('datasetWarning').dataset.open='false';$('datasetWarningButton').setAttribute('aria-expanded','false');
+ const note=$('datasetNote');note.replaceChildren();const spatial=hasSpatial(d);$('datasetWarningButton').textContent=sources.some(experimentalId)?'⚠ Candidate pallidum':spatial?'⚠ Targeted panel':'⚠ Reprocessed';$('datasetWarning').hidden=!reprocessed.length&&!spatial&&!sources.some(experimentalId);$('datasetWarning').dataset.open='false';$('datasetWarningButton').setAttribute('aria-expanded','false');
+ if(sources.includes(pogonaId)){note.append('Bearded dragon: 113 telencephalic TEGABA11 cells, six animals. MGE-like molecular identity; approximate spatial registration did not establish VP localization. Author-normalized expression, not raw counts or verified orthology. ');const a=document.createElement('a');a.href=dataURL(pogonaId,'provenance.json');a.textContent='Evidence and provenance';a.target='_blank';a.rel='noopener noreferrer';note.append(a,' ')}
  if(sources.includes(axolotlId)){note.append('Axolotl: all 667 cells in published spatial cluster 4, lateral/medial forebrain bundle. Candidate pallidal territory, NOT validated VP. One adult male, one section. Spatial clusters are not cell-type labels; shared typing is unresolved. Raw full-feature counts; gene symbols transferred from ARTISTA are not verified orthologs. No marker-based cell selection. ');const a=document.createElement('a');a.href=dataURL(axolotlId,'provenance.json');a.textContent='Data provenance';a.target='_blank';a.rel='noopener noreferrer';note.append(a,' ')}
  if(sources.includes(merfishId)){note.append('MERFISH: 500 measured genes, one male donor, Kim atlas exact VP label 835. Allen SI/MA comparison is anatomical, not gene-filtered. ');const a=document.createElement('a');a.href=dataURL(merfishId,'provenance.json');a.textContent='Mask provenance';a.target='_blank';note.append(a,' ')}
  if(sources.includes(zhangId)){note.append('Zhang MERFISH: 1,122 measured genes, three donors (1 female, 2 male), exact Kim VP label 835. Fourth donor has no VP coverage. Coronal and sagittal sections are displayed separately. Unmeasured genes are not zero. ');const a=document.createElement('a');a.href=dataURL(zhangId,'provenance.json');a.textContent='Mask provenance';a.target='_blank';a.rel='noopener noreferrer';note.append(a,' ')}
@@ -1280,7 +1297,12 @@ async function checkMerfishAvailability(){
 async function checkZhangAvailability(){
  try{const q=await (await fetchData(dataURL(zhangId,'qc.json'))).json();zhangReady=q.kim_vp===17615&&q.intersection===13489&&q.donors===3&&q.qc_pass_cells===17615-q.absent_raw_matrix_cells-q.zero_transcript_cells_excluded&&q.genes_roundtrip_verified===1122&&q.counts_match_source===true;if(zhangReady){$('count-'+zhangId).textContent=q.qc_pass_cells.toLocaleString()+' cells';refreshStudies()}}catch(e){/* optional source */}
 }
+async function checkPogonaAvailability(){
+ if(!experimentalAllowed())return;
+ try{const q=await (await fetchData(dataURL(pogonaId,'qc.json'))).json();pogonaReady=q.cells===113&&q.donors===6&&q.genes===21217&&q.candidate_only===true;if(pogonaReady){$('count-'+pogonaId).textContent='113 cells';refreshStudies()}}catch(e){}
+}
 async function checkAxolotlAvailability(){
+ if(!experimentalAllowed())return;
  try{const q=await (await fetchData(dataURL(axolotlId,'qc.json'))).json();axolotlReady=q.qc_pass_cells===667&&q.source_cells===7566&&q.genes_roundtrip_verified===18876&&q.donors===1&&q.spatial_cluster==='4'&&q.candidate_only===true&&q.counts_match_source===true&&q.marker_check_passed===true;if(axolotlReady){$('count-'+axolotlId).textContent='667 cells';refreshStudies()}}catch(e){/* optional source */}
 }
 // Show feedback before rebuilding the combined dataset. Two animation frames give
@@ -1298,7 +1320,7 @@ async function updateStudyProgress(seq,pct,stage,paint=true){
  if(paint)await paintStudyProgress();
 }
 function studyChanged(e){
- if(!($('study-yang').checked||$('study-hmba').checked||$('study-ottenheimer').checked||$('study-xenium').checked||$('study-merfish').checked||$('study-zhang').checked||$('study-axolotl').checked))e.target.checked=true;
+ if(!($('study-yang').checked||$('study-hmba').checked||$('study-ottenheimer').checked||$('study-xenium').checked||$('study-merfish').checked||$('study-zhang').checked||$('study-axolotl').checked||$('study-pogona').checked))e.target.checked=true;
  const before=activeDatasetKey();refreshStudies();
  // Enabling another study changes the available tiles, not necessarily the
  // selected datasets. Don't discard and redraw an unchanged analysis.
@@ -1354,9 +1376,9 @@ document.querySelectorAll('.species-stops button[data-species]').forEach(b=>{
   chooseSpecies(b.dataset.species,touch||e.ctrlKey||e.metaKey||e.shiftKey);
  };
 });
-syncSpeciesPicker();$('panel').onchange=()=>{if($('panel').value&&data){applyPanel();if(['Dot plot','Violin','Cross-species'].includes(tab))render()}else{if($('panelStatus'))$('panelStatus').textContent='';if(tab==='Cross-species')render();else syncSidebar()}};$('violinPanelGene').onchange=()=>{$('gene').value=$('violinPanelGene').value;render()};$('dark').onchange=()=>{document.documentElement.style.colorScheme=$('dark').checked?'dark':'light';try{localStorage.setItem('vpviz-theme',$('dark').checked?'dark':'light')}catch{}render()};try{if(localStorage.getItem('vpviz-theme')==='light'){$('dark').checked=false;document.documentElement.style.colorScheme='light'}}catch{};for(const id of ['sex','sample']){const slider=$(id+'Slider');slider.oninput=()=>{const option=$(id).options[Number(slider.value)];$(id+'Value').textContent=option?.textContent||'All';slider.setAttribute('aria-valuetext',option?.textContent||'All')};slider.onchange=()=>{$(id).selectedIndex=Number(slider.value);syncFilterSliders();render()}};if($('clearFilters'))$('clearFilters').onclick=()=>{localSliceFilters.clear();pendingSlice=null;$('sliceTransferNote').textContent='';for(const id of ['majorClass','cluster','sex','sample','positive','negative'])$(id).value='';if(data)updateClusterOptions(data);syncFilterSliders();render()};$('majorClass').onchange=()=>{if(data)updateClusterOptions(data);render()};for(const id of ['gene','second','cluster','sex','sample','positive','negative','overlayGenes'])$(id).onchange=()=>{if(id==='gene'&&tab==='Cross-species'){$('panel').value='';$('panelStatus').textContent=''}syncFilterSliders();render()};$('multi').onchange=()=>{$('panel').value='';if($('panelStatus'))$('panelStatus').textContent='';render()};for(const id of ['gene','second','overlayGenes','positive','negative','multi']){$(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$(id).blur()}})}if($('gene'))$('gene').addEventListener('input',()=>{suggestGenes($('gene').value);if(tab==='Cross-species'&&$('gene').getAttribute('aria-invalid')==='true')showGeneWarning()});initDiscoveryControls();$('study-yang').onchange=studyChanged;$('study-hmba').onchange=studyChanged;$('study-ottenheimer').onchange=studyChanged;$('study-xenium').onchange=studyChanged;$('study-merfish').onchange=studyChanged;$('study-zhang').onchange=studyChanged;$('study-axolotl').onchange=studyChanged;
+syncSpeciesPicker();$('panel').onchange=()=>{if($('panel').value&&data){applyPanel();if(['Dot plot','Violin','Cross-species'].includes(tab))render()}else{if($('panelStatus'))$('panelStatus').textContent='';if(tab==='Cross-species')render();else syncSidebar()}};$('violinPanelGene').onchange=()=>{$('gene').value=$('violinPanelGene').value;render()};$('dark').onchange=()=>{document.documentElement.style.colorScheme=$('dark').checked?'dark':'light';try{localStorage.setItem('vpviz-theme',$('dark').checked?'dark':'light')}catch{}render()};try{if(localStorage.getItem('vpviz-theme')==='light'){$('dark').checked=false;document.documentElement.style.colorScheme='light'}}catch{};for(const id of ['sex','sample']){const slider=$(id+'Slider');slider.oninput=()=>{const option=$(id).options[Number(slider.value)];$(id+'Value').textContent=option?.textContent||'All';slider.setAttribute('aria-valuetext',option?.textContent||'All')};slider.onchange=()=>{$(id).selectedIndex=Number(slider.value);syncFilterSliders();render()}};if($('clearFilters'))$('clearFilters').onclick=()=>{localSliceFilters.clear();pendingSlice=null;$('sliceTransferNote').textContent='';for(const id of ['majorClass','cluster','sex','sample','positive','negative'])$(id).value='';if(data)updateClusterOptions(data);syncFilterSliders();render()};$('majorClass').onchange=()=>{if(data)updateClusterOptions(data);render()};for(const id of ['gene','second','cluster','sex','sample','positive','negative','overlayGenes'])$(id).onchange=()=>{if(id==='gene'&&tab==='Cross-species'){$('panel').value='';$('panelStatus').textContent=''}syncFilterSliders();render()};$('multi').onchange=()=>{$('panel').value='';if($('panelStatus'))$('panelStatus').textContent='';render()};for(const id of ['gene','second','overlayGenes','positive','negative','multi']){$(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$(id).blur()}})}if($('gene'))$('gene').addEventListener('input',()=>{suggestGenes($('gene').value);if(tab==='Cross-species'&&$('gene').getAttribute('aria-invalid')==='true')showGeneWarning()});initDiscoveryControls();$('study-yang').onchange=studyChanged;$('study-hmba').onchange=studyChanged;$('study-ottenheimer').onchange=studyChanged;$('study-xenium').onchange=studyChanged;$('study-merfish').onchange=studyChanged;$('study-zhang').onchange=studyChanged;$('study-axolotl').onchange=studyChanged;$('study-pogona').onchange=studyChanged;
 const shareFields=['annotationScheme','gene','overlayGenes','second','multi','panel','majorClass','cluster','sex','sample','positive','negative'];
-const shareStudies=['yang','hmba','ottenheimer','xenium','merfish','zhang','axolotl'];
+const shareStudies=['yang','hmba','ottenheimer','xenium','merfish','zhang','axolotl','pogona'];
 const shareTabs=['UMAP','Spatial','Dot plot','Violin','Co-expression','Cross-species','Find markers','Data'];
 function buildShareURL(){
  const url=new URL(location.href),p=new URLSearchParams();
@@ -1399,13 +1421,23 @@ $('shareView').onclick=async()=>{
  try{await navigator.clipboard.writeText(url);$('shareFeedback').textContent='Link copied';}catch(e){$('shareFeedback').textContent='Copy the link below';$('shareDialog').showModal();$('shareURL').select();}
 };
 $('closeShare').onclick=()=>$('shareDialog').close();
+let waitingExperimentalShare=false;
+try{$('experimentalDatasets').checked=localStorage.getItem('vpviz-experimental-datasets')==='true'}catch{}
+$('experimentalDatasets').onchange=()=>{
+ try{localStorage.setItem('vpviz-experimental-datasets',String(experimentalAllowed()))}catch{}
+ const before=activeDatasetKey();refreshStudies();
+ if(before!==activeDatasetKey())load(true);
+ if(experimentalAllowed()){if(waitingExperimentalShare){waitingExperimentalShare=false;startApp();return}checkAxolotlAvailability();checkPogonaAvailability()}
+};
 async function startApp(){
  refreshStudies();
  let view;
  try{view=readShareURL();}catch(e){status.textContent=e.message;return;}
- if(!view){activeDatasets.clear();for(const id of speciesNames)activeDatasets.add(id);applyDatasetSelection();load();checkHumanAvailability();checkOttenheimerAvailability();checkXeniumAvailability();checkMerfishAvailability();checkZhangAvailability();checkAxolotlAvailability();return}
+ if(view&&!experimentalAllowed()&&(view.datasets.some(experimentalId)||view.studies.some(s=>['axolotl','pogona'].includes(s)))){waitingExperimentalShare=true;status.textContent='This shared view contains experimental datasets. Enable them in Settings to restore it.';$('experimentalSettings').open=true;return}
+ if(!view){activeDatasets.clear();for(const id of speciesNames)activeDatasets.add(id);applyDatasetSelection();load();checkHumanAvailability();checkOttenheimerAvailability();checkXeniumAvailability();checkMerfishAvailability();checkZhangAvailability();checkAxolotlAvailability();checkPogonaAvailability();return}
  status.textContent='Restoring shared view…';
- await Promise.all([checkHumanAvailability(),checkOttenheimerAvailability(),checkXeniumAvailability(),checkMerfishAvailability(),checkZhangAvailability(),checkAxolotlAvailability()]);
+ await Promise.all([checkHumanAvailability(),checkOttenheimerAvailability(),checkXeniumAvailability(),checkMerfishAvailability(),checkZhangAvailability(),checkAxolotlAvailability(),checkPogonaAvailability()]);
+ if(!experimentalAllowed()&&view.datasets.some(experimentalId)){waitingExperimentalShare=true;return}
  for(const s of shareStudies)$('study-'+s).checked=view.studies.includes(s);
  if(view.studies.some(s=>s!=='yang'&&$('study-'+s).disabled)){status.textContent='A study in this shared view is unavailable. Open VPViz without the share link to continue.';return}
  refreshStudies();
