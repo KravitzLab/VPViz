@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{performance}=r
 const app=fs.readFileSync('app.js','utf8');
 function block(a,b){const x=app.indexOf(a),y=app.indexOf(b,x+1);assert(x>=0&&y>x);return app.slice(x,y)}
 const {orderedPrefetch,geneWindow,summarize,summaryCounts,selectedSourceSamples,singleClusterColors,setShared}=new Function(
- 'let shared=false;const useSharedClasses=()=>shared;const getAnnotationGroup=c=>c.shared;const getAnnotationInfo=c=>({color:c.color});'+
+ 'const datasetSources={mouse:{species:"mouse"},ottenheimer_rat:{species:"rat"}};let shared=false;const useSharedClasses=()=>shared;const getAnnotationGroup=c=>c.shared;const getAnnotationInfo=c=>({color:c.color});'+
  block('const summaryCache=','function canvas(')+block('const sourcePartitionCache=','function crossSelectedDatasets')+
  block('const foldedSourceLookups=','async function crossPanelSummaries(')+block('const singleColorCache=','function compareClusterColors(')+
  'return {orderedPrefetch,geneWindow,summarize,summaryCounts,selectedSourceSamples,singleClusterColors,setShared:x=>shared=x}'
@@ -15,9 +15,12 @@ const rat={sourceDataset:'ottenheimer_rat',genes:['Gad2'],cells:[{sample:'1'},{s
 const d={cells:[...source.cells.map(c=>({...c,sourceDataset:'mouse'})),...rat.cells.map(c=>({...c,sourceDataset:'ottenheimer_rat'}))],parts:[{id:'mouse',offset:0,d:source},{id:'ottenheimer_rat',offset:4,d:rat}]};
 const ids=[0,1,2,3,4,5,6];const s=selectedSourceSamples(d,ids,'mouse');
 assert.deepEqual([...s.groups],[['A',[0]],['B',[2]]]);
+assert.equal(s.species,'mouse');assert.deepEqual(s.selected,[0,1,2,3]);
 assert.equal(s.lookup.get('drd1'),-1);assert.equal(s.lookup.get('gad2'),2);
 assert.equal(s,selectedSourceSamples(d,ids,'mouse'));
-assert.deepEqual([...selectedSourceSamples(d,ids,'ottenheimer_rat').groups],[['Pooled rat sample',[0,1]]]);
+const ratSamples=selectedSourceSamples(d,ids,'ottenheimer_rat');
+assert.deepEqual([...ratSamples.groups],[['Pooled rat sample',[0,1]]]);
+assert.equal(ratSamples.species,'rat');assert.deepEqual(ratSamples.selected,[0,1,2]);
 assert.deepEqual([...selectedSourceSamples(d,[2,5],'mouse').groups],[['B',[2]]]);
 assert.deepEqual([...selectedSourceSamples(source,[2,0],'mouse').groups],[['B',[2]],['A',[0]]]);
 for(const shared of [false,true,false]){
