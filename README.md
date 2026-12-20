@@ -58,12 +58,6 @@ Production data hosts are independent: Yang/Fang `/VPViz-data/data/`, HMBA `/VPV
 
 Update the visible version in `index.html` with every user-facing release. Use MAJOR.MINOR.PATCH: major for breaking changes, minor for backward-compatible features or new datasets, patch for fixes and small UI improvements. Include the version bump in the same commit as the change whenever possible.
 
+## Archived exploratory datasets
 
-### Exploratory axolotl dataset (v0.18.0)
-
-Wang et al. 2026, GSE317755/GSM9477714 adult telencephalon rep3: 667 cells in published spatial cluster 4, author region lateral/medial forebrain bundle. Opt-in only; candidate pallidal region, not confirmed ventral pallidum. See the [dataset guide](docs/guide/datasets.md) and generated provenance for limitations and gene mapping. Build with `python tools/prepare_axolotl.py --source /tmp/axolotl --out site/axolotl-data/wang_axolotl`; original full raw counts, source checksum, and all sparse detection totals are verified; the source gene annotation map is pinned in `tools/axolotl_gene_symbols.tsv`.
-
-
-### Experimental datasets (opt-in)
-
-Settings → Include experimental datasets is off by default and remembered locally. Wang axolotl and Hain bearded dragon remain candidate pallidal populations, not anatomically validated VP. Each must also be selected as a study and dataset; turning off the setting clears candidate selections. Experimental share URLs require explicit opt-in. Hain includes 113 TEGABA11 cells (six animals), 21,217 source gene symbols and original normalized expression and UMAP. See [provenance](pogona-data/hain_pogona/provenance.json). No recomputed embedding is available for Pogona.
+Non-mammalian pallidal candidates are no longer published or selectable. See [archive and reasons](docs/archive/non-mammalian-vp.md).

@@ -203,7 +203,7 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    await page.locator('#openSettings').click();
    assert(await page.locator('#settingsDrawer').isVisible());
    assert.equal(await page.locator('#openSettings').getAttribute('aria-expanded'),'true');
-   assert(await page.locator('#experimentalDatasets').isVisible());
+   assert.equal(await page.locator('#experimentalDatasets').count(),0);
    assert(await page.locator('#usageConsent').isVisible());
    assert(await page.locator('#usageConsent').isDisabled()); // localhost only
    assert.match(await page.locator('#usageDescription').innerText(),/No genes, dataset selections, plots or analysis results/);

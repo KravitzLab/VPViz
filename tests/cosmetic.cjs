@@ -11,7 +11,7 @@ const assert=require('node:assert/strict');
  assert(await page.locator('#gene').isVisible());
  await page.locator('#openSettings').click();
  assert(await page.locator('#settingsDrawer').isVisible());
- assert(!(await page.locator('#experimentalDatasets').isChecked()));
+ assert.equal(await page.locator('#experimentalDatasets').count(),0);
  assert(await page.locator('#usageConsent').isDisabled());
  await page.locator('#dark').uncheck();
  assert.equal(await page.evaluate(()=>document.documentElement.style.colorScheme),'light');

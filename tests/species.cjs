@@ -16,7 +16,7 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
    assert.equal(await page.locator('header .study-list').isVisible(),false);
    assert(await page.evaluate(()=>JSON.stringify([...document.querySelectorAll('.dataset-tile')].filter(e=>!e.hidden).map(e=>e.dataset.tile))===JSON.stringify(sourceDatasets)));
    assert.equal(await page.locator('.dataset-tile:has(.experimental-tile):visible').count(),0);
-   assert(!(await page.locator('#experimentalDatasets').isChecked()));
+   assert.equal(await page.locator('#experimentalDatasets').count(),0);
    await page.waitForFunction(()=>data?.parts?.length===3&&document.querySelectorAll('#output canvas').length===6,{},{timeout:60000});
    const merfish=page.locator('button[data-species="allen_mouse_merfish"]');
    assert.equal(await merfish.getAttribute('aria-pressed'),'false');

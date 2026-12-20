@@ -1,0 +1,20 @@
+# Chang et al. (2026) — prospective human VP import
+
+Status: **not imported**. Screened December 19, 2026.
+
+- Final paper: [Cell 189, 7406–7427.e13](https://doi.org/10.1016/j.cell.2026.09.008); [open preprint and detailed methods](https://pmc.ncbi.nlm.nih.gov/articles/PMC12893060/).
+- [GEO GSE337607](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE337607) (series identified through OmicsDI; GEO file listing not yet verified).
+- [Multiomic portal](https://basalganglia.epigenomes.net/).
+- [BICAN basal ganglia MERFISH deposit](https://doi.org/10.35077/g.1194): 16 datasets, four donors; repository page currently reports data unavailable. No individual matrix or spatial mask was downloaded or verified.
+
+The preprint describes seven adult donors, 608,879 retained nuclei including 57,829 in a pooled globus pallidus dissection encompassing GPe, GPi and VeP. The pooled GP counts are NOT VP counts. Neuronal enrichment precludes naive tissue-composition comparisons. The matched spatial data measure about 1,000 genes and provide the promising route to a VP-restricted dataset.
+
+## Admission criteria
+
+1. Obtain section / donor manifest, calibrated coordinates, histology and explicit anatomical VeP boundaries. Check whether distinct VP sample identifiers exist within the sequencing metadata, rather than relying on marker profiles.
+2. Verify the VP boundary against adjacent GPe, GPi, nucleus accumbens and substantia innominata; use source labels or documented anatomical mask independently of gene expression.
+3. Join raw measured cell-by-gene counts to original annotations and coordinates by stable ID; report all selected cells, missing counts, QC exclusions, measured panel and donor/section numbers.
+4. Compare within donor with adjacent regions, record enrichment and sampling, and report both platform and gene-panel limitations. Keep a separate Chang human spatial dataset; do not treat it as sequencing or independent donor replication of HMBA without checking sample overlap.
+5. Confirm data redistribution permissions and raw-count roundtrip, then add to active VPViz only if an anatomically supported VP selection passes checks.
+
+No VP cell count is known yet. No expression, anatomical confirmation or deployment of Chang data is claimed.
