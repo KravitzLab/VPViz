@@ -503,14 +503,27 @@ let lastGenomeResult=null;
 const equalIndices=(a,b)=>a===b||(a.length===b.length&&a.every((x,i)=>x===b[i]));
 async function genomeRows(d,selected,reference,seq){
  if(lastGenomeResult?.d===d&&equalIndices(lastGenomeResult.selected,selected)&&equalIndices(lastGenomeResult.reference,reference))return lastGenomeResult.rows;
- const manifest=await json('discovery/index.json',d.sourceDataset);
+ const manifestResponse=await fetchData(dataURL(d.sourceDataset,'discovery/index.json')),manifestBytes=await manifestResponse.arrayBuffer(),manifest=JSON.parse(new TextDecoder().decode(manifestBytes));
  if(seq!==epoch)return [];
  if(manifest.version!==1||manifest.species!==d.species||!Array.isArray(manifest.genes)||manifest.genes.length!==d.genes.length||manifest.genes.some((g,i)=>g!==d.genes[i])||!Array.isArray(manifest.clusters))throw Error('Genome-wide summary does not match the dataset');
  const counts=ids=>{const m=new Map();for(const i of ids){const c=d.cells[i].cluster;m.set(c,(m.get(c)||0)+1)}return m};
  const a=counts(selected),b=counts(reference),full=counts(d.cells.map((_,i)=>i));
  if(manifest.clusters.length!==full.size||new Set(manifest.clusters.map(c=>c.label)).size!==full.size||manifest.clusters.some(c=>c.n!==full.get(c.label)||!/^[0-9]+\.json\.gz$/.test(c.file)))throw Error('Invalid genome-wide population manifest');
  for(const m of [a,b])for(const [label,n] of m)if(n!==full.get(label))throw Error('This selection splits an original population. Genome-wide discovery requires complete original populations; use a custom list or gene panel for this selection.');
- const needed=manifest.clusters.filter(c=>a.has(c.label)||b.has(c.label)),n=d.genes.length;
+ // For an exhaustive partition, subtract the smaller complete-cluster side from
+ // the validated pooled totals. The result is the same as summing every
+ // original cluster, with far fewer network requests for small selections.
+ let pooled=null,subtractReference=false;
+ if(selected.length+reference.length===d.cells.length&&a.size+b.size>2){
+  status.textContent='Loading verified whole-dataset summary…';
+  try{
+   pooled=await VPVizEvolution.pooledSummary({id:d.sourceDataset,source:d});
+   if(pooled.discoverySHA!==await VPVizUMAP.sha256(manifestBytes))pooled=null;
+  }catch(_){pooled=null;/* Older deployments can use the original cluster summaries. */}
+  if(seq!==epoch)return [];
+  subtractReference=a.size>b.size;
+ }
+ const needed=manifest.clusters.filter(c=>pooled?(subtractReference?b.has(c.label):a.has(c.label)):(a.has(c.label)||b.has(c.label))),n=d.genes.length;
  const da=new Float64Array(n),db=new Float64Array(n),sa=new Float64Array(n),sb=new Float64Array(n);
  let store=genomeCache.get(d);if(!store){store=new Map();genomeCache.set(d,store)}
  async function fetchCluster(c){
@@ -526,6 +539,14 @@ async function genomeRows(d,selected,reference,seq){
   if(seq!==epoch)return [];
   batch.forEach((c,j)=>{const p=parts[j],det=a.has(c.label)?da:db,sum=a.has(c.label)?sa:sb;for(let i=0;i<n;i++){det[i]+=p.detected[i];sum[i]+=p.sum_log1p_cp10k[i]}});
   status.textContent='Loading population summaries · '+Math.min(k+4,needed.length)+' / '+needed.length;
+ }
+ if(pooled){
+  const smallDet=subtractReference?db:da,smallSum=subtractReference?sb:sa,otherDet=subtractReference?da:db,otherSum=subtractReference?sa:sb,otherN=subtractReference?selected.length:reference.length;
+  for(let i=0;i<n;i++){
+   const det=pooled.det[i]-smallDet[i],sum=pooled.sum[i]-smallSum[i];
+   if(!Number.isInteger(det)||det<0||det>otherN||sum < -1e-8)throw Error('Pooled summary does not match original populations');
+   otherDet[i]=det;otherSum[i]=Math.max(0,sum);
+  }
  }
  const rows=d.genes.map((gene,i)=>{
   const ap=100*da[i]/selected.length,bp=100*db[i]/reference.length,am=sa[i]/selected.length,bm=sb[i]/reference.length;

@@ -455,9 +455,17 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    await page.locator('#discovery-candidates').fill('Drd2,Gad2');
    await page.locator('#discovery-candidates').press('Tab');
    await page.waitForFunction(()=>document.querySelectorAll('#output tbody tr').length===2);
-   await page.locator('#discovery-scope').selectOption('genome');
-   assert.equal(await page.locator('#discovery-candidates').isVisible(),false);
-   await page.waitForFunction(()=>document.querySelector('#genome-results')?.textContent.includes('25,699'),{},{timeout:60000});
+   const genomeRequests=[];
+   const recordGenomeRequest=req=>{if(/\/mouse\/discovery\/\d+\.json\.gz(?:\?|$)/.test(req.url()))genomeRequests.push(req.url())};
+   page.on('request',recordGenomeRequest);
+   try{
+    await page.locator('#discovery-scope').selectOption('genome');
+    assert.equal(await page.locator('#discovery-candidates').isVisible(),false);
+    await page.waitForFunction(()=>document.querySelector('#genome-results')?.textContent.includes('25,699')||document.querySelector('#status button')?.textContent==='Retry',{},{timeout:90000});
+    assert.match(await page.locator('#genome-results').count()?await page.locator('#genome-results').innerText():await page.locator('#status').innerText(),/25,699/,'Genome discovery must produce all genes');
+    assert(genomeRequests.length<=1,'Pooled reference should need at most one original cluster download; saw '+genomeRequests.length);
+   }catch(err){console.error('Genome discovery status:',await page.locator('#status').innerText(),'cluster requests:',genomeRequests);throw err}
+   finally{page.off('request',recordGenomeRequest)}
    assert.equal(await page.locator('#output tbody tr').count(),100);
    const dl=page.waitForEvent('download');await page.getByRole('button',{name:'Download CSV'}).click();
    const genomeCSV=fs.readFileSync(await (await dl).path(),'utf8').split('\n');

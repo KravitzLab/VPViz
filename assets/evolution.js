@@ -54,7 +54,7 @@ async function pooledSummary(s){
   const bytes=await response.arrayBuffer();
   const p=JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text()),n=s.source.genes.length;
   if(p.version!==1||p.dataset_id!==s.id||!s.source.sourceManifestSHA256||p.source_sha256!==s.source.sourceManifestSHA256||p.n!==s.source.cells.length||!Array.isArray(p.detected)||!Array.isArray(p.sum_log1p_cp10k)||p.detected.length!==n||p.sum_log1p_cp10k.length!==n||p.detected.some(x=>!Number.isInteger(x)||x<0||x>p.n)||p.sum_log1p_cp10k.some(x=>!Number.isFinite(x)||x<0))throw Error('Precomputed summary does not match '+sampleComparisonLabels[s.id]);
-  return {det:Float64Array.from(p.detected),sum:Float64Array.from(p.sum_log1p_cp10k),n:p.n};
+  return {det:Float64Array.from(p.detected),sum:Float64Array.from(p.sum_log1p_cp10k),n:p.n,discoverySHA:p.discovery_sha256};
  })();
  pooledCache.set(key,task);task.catch(()=>pooledCache.delete(key));return task;
 }
@@ -302,6 +302,6 @@ function showResults(root,rows,metric,options){
  };
  refresh();
 }
-const api={order,pearson,combine,histogram,scoreGenes,fullClusters,populationSources,geneKeys,render,showResults};
+const api={order,pearson,combine,histogram,scoreGenes,fullClusters,populationSources,geneKeys,pooledSummary,render,showResults};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.VPVizEvolution=api;
 })(typeof globalThis==='object'?globalThis:this);
