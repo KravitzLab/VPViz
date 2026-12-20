@@ -5644,7 +5644,7 @@
       const id=nonneuronal?(wmbCommittedPrecursors.has(match.key)?'opc':nonneuronal[1]):subclass==='045 OB-STR-CTX Inh IMN'?'immature':transmitterIds.get(transmitter);
       return id?result(id,'Allen published reference annotation',name+'; '+subclass+'. Original labels retained.',references.wmb):unresolved('No reviewed broad class for '+subclass);
     }
-    if(source==='hmba_marmoset_xenium'||source==='hmba_human_merscope'){
+    if(source==='hmba_marmoset_xenium'||source==='hmba_human_merscope'||source==='hmba_macaque_merscope'){
       // Explicit HMBA class/subclass labels, not marker-based retyping.
       const cls=cell.celltype,sub=cell.neuronal_celltype;
       const direct={'F M GABA':'gaba','CN MGE GABA':'gaba','CN LGE GABA':'gaba','CN CGE GABA':'gaba','Cx GABA':'gaba','F M Glut':'glut','CN GABA-Glut':'gaba_glut','M Dopa':'other_transmitter','Immune':'immune','Vascular':'vascular'};

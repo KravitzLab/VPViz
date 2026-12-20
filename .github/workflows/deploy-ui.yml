@@ -2,7 +2,7 @@ name: Deploy lightweight VPViz interface
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/deploy-ui.yml', 'app.js', 'index.html', 'assets/**', 'docs/guide/**', 'tests/**', 'tools/remote_data.py', 'tools/classify_cosmetic.py', 'tools/prepare_marmoset_xenium.py', 'tools/prepare_human_merscope.py', 'tools/prepare_mouse_merfish.py', 'tools/prepare_zhang_merfish.py', 'tools/prepare_discovery.py']
+    paths: ['.github/workflows/deploy-ui.yml', 'app.js', 'index.html', 'assets/**', 'docs/guide/**', 'tests/**', 'tools/remote_data.py', 'tools/classify_cosmetic.py', 'tools/prepare_marmoset_xenium.py', 'tools/prepare_human_merscope.py', 'tools/prepare_macaque_merscope.py', 'tools/prepare_mouse_merfish.py', 'tools/prepare_zhang_merfish.py', 'tools/prepare_discovery.py']
 permissions:
   contents: read
   actions: read
@@ -128,6 +128,22 @@ jobs:
         run: |
           test -s site/human-merscope-data/hmba_human_merscope/provenance.json
           test "$(du -sb site/human-merscope-data | cut -f1)" -lt 100000000
+      - name: Restore VP-only macaque MERSCOPE dataset
+        id: macaque-merscope-cache
+        uses: actions/cache@v4
+        with:
+          path: site/macaque-merscope-data
+          key: vpviz-macaque-merscope-20261101-${{ hashFiles('tools/prepare_macaque_merscope.py', 'tools/prepare_discovery.py') }}
+      - name: Prepare verified macaque MERSCOPE data
+        if: steps.macaque-merscope-cache.outputs.cache-hit != 'true'
+        run: |
+          python3 -m venv /tmp/vpviz-macaque-merscope-venv
+          /tmp/vpviz-macaque-merscope-venv/bin/pip install numpy pandas h5py scikit-learn umap-learn
+          OPENBLAS_NUM_THREADS=2 NUMBA_NUM_THREADS=2 /tmp/vpviz-macaque-merscope-venv/bin/python tools/prepare_macaque_merscope.py --source /tmp/vpviz-macaque-merscope-src --out site/macaque-merscope-data/hmba_macaque_merscope
+      - name: Check VP-only macaque MERSCOPE bundle
+        run: |
+          test -s site/macaque-merscope-data/hmba_macaque_merscope/provenance.json
+          test "$(du -sb site/macaque-merscope-data | cut -f1)" -lt 40000000
       - name: Verify archives are not deployed
         run: |
           for directory in axolotl-data pogona-data chicken-data fish-data; do test ! -e "site/$directory"; done
@@ -163,6 +179,7 @@ jobs:
           node tests/guide.cjs
           node tests/xenium.cjs
           node tests/human-merscope.cjs
+          node tests/macaque-merscope.cjs
           node tests/merfish.cjs
           node tests/zhang.cjs
           node tests/experimental.cjs
