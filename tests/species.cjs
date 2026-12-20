@@ -218,7 +218,17 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
     await checkAxis(comp.locator('.composition-samples canvas'));
     await comp.locator('#compositionDenominator').selectOption('neurons');
     await comp.waitForFunction(()=>document.querySelector('#compositionClass').value==='gaba');
-    assert(await comp.locator('.composition-segment').evaluateAll((els,ids)=>els.every(e=>ids.includes(e.dataset.cellClass)),cells));
+    // Rare neuronal classes are now displayed together; verify each rendered segment
+    // against independent counts and the 1% rule, with no non-neuronal cells included.
+    const visibleCells=cells.filter(id=>rows.some(r=>r.neurons>0&&100*r.counts[id]>=r.neurons));
+    const rareCells=cells.filter(id=>!visibleCells.includes(id)&&rows.some(r=>r.neurons>0&&r.counts[id]>0));
+    for(const r of rows){
+     const segments=await comp.locator('.composition-row[data-dataset="'+r.id+'"] .composition-segment').evaluateAll(es=>es.map(e=>({id:e.dataset.cellClass,pct:parseFloat(e.style.flexBasis)})));
+     const want=[...visibleCells.map(id=>({id,count:r.counts[id]})),{id:'other_rare',count:rareCells.reduce((n,id)=>n+r.counts[id],0)}].filter(x=>x.count>0);
+     assert.deepEqual(segments.map(x=>x.id),want.map(x=>x.id));
+     for(let i=0;i<want.length;i++)assert(Math.abs(segments[i].pct-100*want[i].count/r.neurons)<0.0001);
+     if(r.neurons>0)assert(Math.abs(segments.reduce((n,x)=>n+x.pct,0)-100)<0.0001);
+    }
     for(const r of await results())assert.deepEqual(r.samples,rows.find(x=>x.id===r.id).samples.filter(s=>s.neurons>0).map(s=>100*s.counts.gaba/s.neurons));
     const shared=await comp.evaluate(()=>buildShareURL());assert.match(shared,/cross-display=composition/);assert.match(shared,/composition-denominator=neurons/);assert.match(shared,/cross-mode=enriched/);
     await comp.locator('#crossGeneMode').click();
