@@ -283,14 +283,14 @@ function geneAnnotation(gene,target){
  const link=document.createElement('a');link.href='https://www.ncbi.nlm.nih.gov/gene/?term='+encodeURIComponent(gene+'[sym] AND Homo sapiens[orgn]');link.target='_blank';link.rel='noopener noreferrer';link.textContent='NCBI Gene';target.append(link);
  if(!annotationCache.has(gene)){
   const url='https://mygene.info/v3/query?'+new URLSearchParams({q:'symbol:'+gene,species:'human',fields:'symbol,name,summary,entrezgene',size:'10'});
-  annotationCache.set(gene,fetch(url,{signal:AbortSignal.timeout(12000)}).then(r=>{if(!r.ok)throw Error('Annotation unavailable');return r.json()}).then(j=>j.hits?.find(x=>String(x.symbol).toUpperCase()===gene)||null).catch(()=>{annotationCache.delete(gene);return null}));
+  annotationCache.set(gene,fetch(url,{signal:AbortSignal.timeout(12000)}).then(r=>{if(!r.ok)throw Error('Annotation unavailable');return r.json()}).then(j=>j.hits?.find(x=>String(x.symbol).toUpperCase()===gene)||null).catch(err=>{annotationCache.delete(gene);throw err}));
  }
  annotationCache.get(gene).then(hit=>{
   if(!target.isConnected)return;
   if(!hit){text.textContent='No exact human gene annotation available. Check NCBI Gene.';return}
   text.textContent=(hit.name||hit.symbol)+(hit.summary?' — '+hit.summary:' (No function summary supplied.)')+' · Human reference annotation via MyGene.info; not evidence for VP-specific function.';
   if(hit.entrezgene)link.href='https://www.ncbi.nlm.nih.gov/gene/'+encodeURIComponent(hit.entrezgene);
- });
+ },()=>{if(target.isConnected)text.textContent='MyGene.info unavailable. You can still check NCBI Gene.';});
 }
 function renderQC(host,sources,summaries,shared,factors,metric,normalization,target){
  host.replaceChildren();host.hidden=false;
@@ -465,10 +465,11 @@ function showResults(root,rows,metric,options,comparison={}){
  const previous=document.createElement('button'),next=document.createElement('button'),pageLabel=document.createElement('span'),download=document.createElement('button');
  previous.textContent='Previous';next.textContent='Next';download.textContent='Download hits CSV';nav.append(previous,pageLabel,next,download);root.append(detail);
  let page=0,chosen=null,hits=[],detailGeneration=0;
- function showGene(row,lookup=false){
+ function showGene(row){
   const token=++detailGeneration;chosen=row?.gene||null;detail.replaceChildren();if(!row)return;
   const current=()=>token===detailGeneration&&detail.isConnected;
   const h=document.createElement('h3');h.textContent=row.gene+' · R = '+row.r.toFixed(3)+(observedByGene.has(row.gene)?' (observed '+observedByGene.get(row.gene).r.toFixed(3)+')':'');detail.append(h);
+  const annotation=document.createElement('div');annotation.className='evolution-gene-annotation';annotation.setAttribute('role','status');annotation.setAttribute('aria-live','polite');detail.append(annotation);geneAnnotation(row.gene,annotation);
   const plots=document.createElement('div'),info=document.createElement('p'),sampleStatus=document.createElement('p');detail.append(plots,info,sampleStatus);
   const mode=pointLevel.value,raw=observedByGene.get(row.gene);
   const renderPoints=(level,samples=[])=>{
@@ -488,7 +489,6 @@ function showResults(root,rows,metric,options,comparison={}){
     }
    }).catch(e=>{if(current())sampleStatus.textContent='Sample values unavailable: '+(e.message||'data error')+'. Species means remain visible.'});
   }
-  const b=document.createElement('button');b.textContent='Gene function (MyGene.info)';b.title='Look up this gene symbol using the external MyGene.info service.';const annotation=document.createElement('div');detail.append(b,annotation);b.onclick=()=>geneAnnotation(row.gene,annotation);if(lookup)geneAnnotation(row.gene,annotation);
  }
  pointLevel.onchange=()=>{options.pointLevel=pointLevel.value;showGene(rows.find(r=>r.gene===chosen))};
  function paintList(){

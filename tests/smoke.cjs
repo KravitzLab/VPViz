@@ -428,6 +428,12 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    await page.getByRole('button',{name:'Cross-species',exact:true}).click();
    await page.waitForFunction(()=>document.querySelector('canvas[data-sample-comparison]'));
    // Exercise the real histogram/results UI with deterministic synthetic data.
+   const annotationRequests=[];
+   const annotationRoute=/^https:\/\/mygene\.info\/v3\/query\?/;
+   await page.route(annotationRoute,async route=>{
+    const symbol=new URL(route.request().url()).searchParams.get('q').slice(7);annotationRequests.push(symbol);
+    await route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({hits:[{symbol:'WRONG',name:'Wrong gene'},{symbol,name:symbol+' function',summary:'Synthetic human reference summary for '+symbol,entrezgene:123}]})});
+   });
    await page.evaluate(()=>{
     const fake=document.createElement('div');fake.id='evolution-test';document.querySelector('#output').append(fake);
     const increasing=[{id:'mouse',species:'mouse',value:10},{id:'ottenheimer_rat',species:'rat',value:10},{id:'hmba_marmoset_xenium',species:'marmoset',value:20},{id:'human',species:'human',value:40}];
@@ -436,6 +442,10 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    });
    assert.equal(await page.locator('#evolution-test tbody tr').count(),1);
    assert.equal(await page.locator('#evolution-test tbody tr button').innerText(),'UP');
+   const annotation=page.locator('#evolution-test .evolution-gene-detail h3 + .evolution-gene-annotation');
+   await annotation.getByText(/UP function.*Synthetic human reference summary for UP/).waitFor();
+   assert.equal(await annotation.getByRole('link',{name:'NCBI Gene'}).getAttribute('href'),'https://www.ncbi.nlm.nih.gov/gene/123');
+   assert.deepEqual(annotationRequests,['UP']);
    assert.deepEqual(await page.locator('#evolution-test canvas[data-histogram]').evaluate(c=>JSON.parse(c.dataset.histogram).reduce((a,b)=>a+b,0)),2);
    const nullTotal=await page.locator('#evolution-test canvas[data-null-histogram]').evaluate(c=>JSON.parse(c.dataset.nullHistogram).reduce((a,b)=>a+b,0));
    assert(Math.abs(nullTotal-2)<1e-9);
@@ -443,6 +453,7 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    await page.locator('#evolution-test #cross-pointLevel').selectOption('species');
    assert.equal(await page.locator('#evolution-test canvas[data-points]').getAttribute('data-point-level'),'species');
    assert.equal(await page.locator('#evolution-test canvas[data-points]').getAttribute('data-detail-points'),'[]');
+   await annotation.getByText(/UP function/).waitFor();assert.deepEqual(annotationRequests,['UP']);
    await page.locator('#evolution-test #cross-direction').selectOption('both');
    assert.equal(await page.locator('#evolution-test tbody tr').count(),2);
    assert.deepEqual(await page.locator('#evolution-test #cross-top option').evaluateAll(es=>es.map(e=>e.value)),['10','20','30','50','100']);
@@ -451,7 +462,8 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    assert.equal(await page.locator('#evolution-test tbody tr').count(),2);
    await page.locator('#evolution-test tbody tr button',{hasText:'DOWN'}).click();
    assert.match(await page.locator('#evolution-test .evolution-gene-detail h3').innerText(),/DOWN/);
-   await page.evaluate(()=>document.querySelector('#evolution-test').remove());
+   await annotation.getByText(/DOWN function.*Synthetic human reference summary for DOWN/).waitFor();assert.deepEqual(annotationRequests,['UP','DOWN']);
+   await page.evaluate(()=>document.querySelector('#evolution-test').remove());await page.unroute(annotationRoute);
    const shareDiscovery=await page.evaluate(()=>new URL(buildShareURL()).hash);assert.equal(new URLSearchParams(shareDiscovery.slice(1)).get('cross-scope'),'genome');assert.equal(new URLSearchParams(shareDiscovery.slice(1)).get('cross-xAxis'),'brainMass');
    // Deselect the extra tile and verify the plot and discovery both revert to one dataset.
    await page.locator('button[data-species="macaque"]').click({modifiers:['Control']});
