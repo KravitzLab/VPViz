@@ -671,6 +671,16 @@ function compositionCounts(d,ids){
 }
 function compositionDenominator(r){return compositionOptions.denominator==='neurons'?r.neurons:r.total}
 function compositionNumerator(r,id){return id==='neurons'?r.neurons:r.counts[id]||0}
+// Display-only grouping: keep a class distinct if it reaches 1% in ANY displayed dataset.
+// Unresolved is a separate annotation state, not a rare identified cell type.
+function compositionChartClasses(rows,classes){
+ const present=classes.filter(c=>rows.some(r=>compositionDenominator(r)>0&&r.counts[c.id]>0));
+ const rare=present.filter(c=>c.id!=='unresolved'&&!rows.some(r=>compositionDenominator(r)>0&&100*r.counts[c.id]>=compositionDenominator(r)));
+ const rareIds=new Set(rare.map(c=>c.id)),visible=present.filter(c=>!rareIds.has(c.id));
+ if(rare.length)visible.push({id:'other_rare',label:'Other (<1% each)',color:'#687787',members:rare});
+ return visible;
+}
+function compositionChartCount(r,c){return c.members?c.members.reduce((n,m)=>n+(r.counts[m.id]||0),0):r.counts[c.id]||0}
 function renderComposition(d,ids){
  const allRows=compositionCounts(d,ids),rows=allRows.filter(r=>r.compositionComparable),excluded=allRows.filter(r=>!r.compositionComparable),neuronOnly=compositionOptions.denominator==='neurons',classes=VPVizCellClasses.catalog.filter(c=>!neuronOnly||compositionNeurons.has(c.id));
  const choices=[...(!neuronOnly?[{id:'neurons',label:'All neurons'}]:[]),...classes];
@@ -686,13 +696,14 @@ function renderComposition(d,ids){
  }
  const bars=document.createElement('div');bars.className='composition-bars';bars.dataset.compositionRows=JSON.stringify(rows);out.append(bars);
  const title=document.createElement('h3');title.textContent='Region-selected cell composition';bars.append(title);
- const legend=document.createElement('div');legend.className='composition-legend';
- for(const c of classes.filter(c=>rows.some(r=>r.counts[c.id]>0))){const span=document.createElement('span');const sw=document.createElement('i');sw.style.background=c.color;span.append(sw,c.label);legend.append(span)}bars.append(legend);
+ const chartClasses=compositionChartClasses(rows,classes),legend=document.createElement('div');legend.className='composition-legend';
+ for(const c of chartClasses){const span=document.createElement('span');span.dataset.cellClass=c.id;const sw=document.createElement('i');sw.style.background=c.color;span.append(sw,c.label);if(c.members)span.title='Below 1% in every displayed dataset: '+c.members.map(m=>m.label).join(', ');legend.append(span)}bars.append(legend);
+ if(chartClasses.some(c=>c.members)){const hint=document.createElement('p');hint.className='composition-note';hint.textContent='Other combines classes below 1% in every displayed dataset. Unresolved is separate; individual classes remain available below and in CSV.';bars.append(hint);}
  for(const r of rows){
   const n=compositionDenominator(r),line=document.createElement('div');line.className='composition-row';line.dataset.dataset=r.id;
   const label=document.createElement('div');label.className='composition-label';const strong=document.createElement('strong');strong.textContent=sampleComparisonLabels[r.id];const small=document.createElement('small');small.textContent=n.toLocaleString()+' '+(neuronOnly?'neurons':'profiles');label.append(strong,small);line.append(label);
-  const bar=document.createElement('div');bar.className='composition-bar';bar.setAttribute('role','img');bar.setAttribute('aria-label',sampleComparisonLabels[r.id]+': '+(n?classes.filter(c=>r.counts[c.id]).map(c=>c.label+' '+(100*r.counts[c.id]/n).toFixed(1)+'%').join(', '):'No profiles in denominator'));
-  if(n)for(const c of classes){const count=r.counts[c.id];if(!count)continue;const pct=100*count/n,seg=document.createElement('span');seg.className='composition-segment';seg.dataset.cellClass=c.id;seg.style.background=c.color;seg.style.flexBasis=pct+'%';seg.title=c.label+': '+count.toLocaleString()+' / '+n.toLocaleString()+' ('+pct.toFixed(2)+'%)';if(pct>=12)seg.textContent=pct.toFixed(0)+'%';bar.append(seg)}
+  const bar=document.createElement('div');bar.className='composition-bar';bar.setAttribute('role','img');bar.setAttribute('aria-label',sampleComparisonLabels[r.id]+': '+(n?chartClasses.filter(c=>compositionChartCount(r,c)).map(c=>c.label+' '+(100*compositionChartCount(r,c)/n).toFixed(1)+'%').join(', '):'No profiles in denominator'));
+  if(n)for(const c of chartClasses){const count=compositionChartCount(r,c);if(!count)continue;const pct=100*count/n,seg=document.createElement('span');seg.className='composition-segment';seg.dataset.cellClass=c.id;seg.style.background=c.color;seg.style.flexBasis=pct+'%';seg.title=c.label+': '+count.toLocaleString()+' / '+n.toLocaleString()+' ('+pct.toFixed(2)+'%)';if(c.members)seg.title+='\n'+c.members.filter(m=>r.counts[m.id]).map(m=>m.label+': '+r.counts[m.id].toLocaleString()+' ('+(100*r.counts[m.id]/n).toFixed(2)+'%)').join('\n');if(pct>=12)seg.textContent=pct.toFixed(0)+'%';bar.append(seg)}
   else bar.textContent='No profiles in denominator';
   line.append(bar);bars.append(line);
  }

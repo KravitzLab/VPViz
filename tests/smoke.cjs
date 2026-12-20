@@ -10,6 +10,29 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto('http://127.0.0.1:8000/');
    assert.deepEqual(await page.evaluate(()=>[...activeDatasets]),['mouse','macaque','baboon']);
+   const rareComposition=await page.evaluate(()=>{
+    const prev=compositionOptions.denominator;
+    try{
+     const classes=VPVizCellClasses.catalog;
+     const rows=[{total:1000,neurons:500,counts:{gaba:487,chol:9,glut:4,astro:490,unresolved:10}},{total:1000,neurons:500,counts:{gaba:488,chol:10,glut:2,astro:499,unresolved:1}},{total:0,neurons:0,counts:{}}];
+     compositionOptions.denominator='all';
+     // Exactly 1% in one dataset stays visible across all datasets.
+     const all=compositionChartClasses(rows,classes);
+     const group=all.find(c=>c.id==='other_rare');
+     const ids=all.map(c=>c.id),members=group.members.map(c=>c.id);
+     const sums=rows.map(r=>all.reduce((sum,c)=>sum+compositionChartCount(r,c),0));
+     const preserved=rows[0].counts.glut===4;
+     compositionOptions.denominator='neurons';
+     const neurons=compositionChartClasses(rows,classes.filter(c=>compositionNeurons.has(c.id)));
+     return {ids,members,sums,preserved,neuronIds:neurons.map(c=>c.id),neuronSums:rows.map(r=>neurons.reduce((sum,c)=>sum+compositionChartCount(r,c),0))};
+    }finally{compositionOptions.denominator=prev}
+   });
+   assert.deepEqual(rareComposition.ids,['gaba','chol','astro','unresolved','other_rare']);
+   assert.deepEqual(rareComposition.members,['glut']);
+   assert.deepEqual(rareComposition.sums,[1000,1000,0]);
+   assert(rareComposition.preserved);
+   assert.deepEqual(rareComposition.neuronIds,['gaba','chol','other_rare']);
+   assert.deepEqual(rareComposition.neuronSums,[500,500,0]);
    await page.locator('button[data-species="mouse"]').click();
    await page.locator('#annotationScheme').selectOption('original');
    await page.waitForFunction(()=>document.querySelectorAll('#output canvas').length===2,{},{timeout:60000});
