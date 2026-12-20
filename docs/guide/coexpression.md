@@ -2,7 +2,7 @@
 
 ![Illustrative overlapping populations](figures/coexpression.svg)
 
-Pick a gene and one or more genes to compare with it.
+Pick a gene and one or more genes to compare with it. Every selected dataset has its own scatter plot and statistics for each gene pair, with the number of eligible profiles shown. Axes are independently scaled to each dataset’s expression range; differences in expression units and assays can affect direct comparisons.
 
 - **Observed:** percent of selected nuclei with both genes detected.
 - **Expected:** overlap if detection were independent within each dataset/sample. See [formula](metrics.md).
@@ -13,4 +13,4 @@ Cell mixture, dropout, ambient RNA and doublets can affect overlap. Co-detection
 
 [Compare associations across species](cross.md)
 
-Each gene pair uses only selected profiles from datasets measuring both genes. A targeted assay that does not measure one gene is labeled **Not measured** and excluded from the scatter, co-detection percentage, expected overlap and conditional percentages. Missing measurement is not equivalent to zero detection. If no selected profiles measure both genes the result is unavailable. Other gene pairs can have different denominators.
+Each dataset's gene pair uses only its own selected profiles, and only when both genes are measured. A targeted assay that does not measure one gene is labeled **Not measured** and excluded from the scatter, co-detection percentage, expected overlap and conditional percentages. Missing measurement is not equivalent to zero detection. If no selected profiles measure both genes the result is unavailable. Other gene pairs can have different denominators.

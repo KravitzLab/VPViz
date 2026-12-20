@@ -994,18 +994,25 @@ function coDetectionStats(d,ids,v,w){
 }
 function coexpressionPlots(d,ids,groups,by,g,v,comparisons,vectors){
  const grid=document.createElement('div');grid.className='coexpression-grid';out.append(grid);
- const rows=[];
+ const rows=[],partitions=selectedBySource(d,ids);
+ const datasets=[...partitions.keys()].sort((a,b)=>sampleComparisonOrder.indexOf(a)-sampleComparisonOrder.indexOf(b));
  const caution='Percentage of selected profiles in datasets measuring both genes with nonzero deposited counts for both genes. Single-nucleus RNA-seq has limited transcript capture and sampling depth; undetected transcripts do not prove absence. Observed co-detection may underestimate true biological co-expression. Nuclei are not independent biological replicates.';
  for(let j=0;j<comparisons.length;j++){
-  const other=comparisons[j],w=vectors[j],card=document.createElement('div');card.className='coexpression-card';grid.append(card);
+  const other=comparisons[j],w=vectors[j];
+  for(const id of datasets){
+  const card=document.createElement('div');card.className='coexpression-card';card.dataset.dataset=id;grid.append(card);
+  const datasetLabel=sampleComparisonLabels[id]||id;
+  const datasetHeading=document.createElement('div');datasetHeading.className='coexpression-dataset';datasetHeading.textContent=datasetLabel;card.append(datasetHeading);
   const h=document.createElement('h3');h.textContent=g+' × '+other;card.append(h);
-  const eligible=measuredIndices(ids,[v,w]),missing=missingPlotDatasets(d,[g,other]);const stats=coDetectionStats(d,eligible,v,w),both=stats.both;let xmax=0,ymax=0;
-  if(missing.length){const note=document.createElement('p');note.className='sample-warning';note.textContent='Not measured in '+missing.map(id=>sampleComparisonLabels[id]||id).join('; ')+'. Excluded from denominators.';card.append(note)}
-  if(!eligible.length){const note=document.createElement('p');note.className='comparison-empty';note.textContent='No selected profiles with both genes measured';card.append(note)}
+  const selected=partitions.get(id),missing=[g,other].filter(gene=>!geneMeasured(d,id,gene)),eligible=missing.length?[]:measuredIndices(selected,[v,w]);const stats=coDetectionStats(d,eligible,v,w),both=stats.both;let xmax=0,ymax=0;
+  if(missing.length){const note=document.createElement('p');note.className='sample-warning';note.textContent='Not measured in '+datasetLabel+': '+missing.join(', ')+'.';card.append(note)}
+  else if(!eligible.length){const note=document.createElement('p');note.className='comparison-empty';note.textContent='No selected profiles with both genes measured';card.append(note)}
+  else{const n=document.createElement('div');n.className='coexpression-count';n.textContent=eligible.length.toLocaleString()+' profiles';card.append(n)}
   for(const i of eligible){xmax=Math.max(xmax,v[i]);ymax=Math.max(ymax,w[i])}
-  const score=document.createElement('div');score.className='coexpression-score';score.tabIndex=0;score.dataset.both=String(both);score.dataset.total=String(eligible.length);score.dataset.gene=other;
+  const score=document.createElement('div');score.className='coexpression-score';score.tabIndex=0;score.dataset.both=String(both);score.dataset.total=String(eligible.length);score.dataset.gene=other;score.dataset.dataset=id;
   score.title=caution+' '+both.toLocaleString()+' / '+eligible.length.toLocaleString()+' selected profiles with both genes measured.';score.setAttribute('aria-description',score.title);
   score.textContent=stats.observed_pct===null?'N/A':stats.observed_pct.toFixed(1)+'%';const label=document.createElement('small');label.textContent='co-detected';score.append(label);card.append(score);
+  if(!eligible.length)continue;
   const metrics=document.createElement('div');metrics.className='coexpression-null';const fmt=x=>x===null?'—':x.toPrecision(3);
   metrics.textContent='Expected '+fmt(stats.expected_pct)+'% · '+(stats.enrichment===null?'—':fmt(stats.enrichment)+'× chance');
   metrics.title='Expected overlap under random shuffling of detection labels within each dataset and sample, preserving each gene’s detection frequency. This is the exact average of the permutation null, not a significance test. Cell-type composition and capture depth can influence enrichment.';
@@ -1014,10 +1021,11 @@ function coexpressionPlots(d,ids,groups,by,g,v,comparisons,vectors){
   score.dataset.expected=String(stats.expected_pct);score.dataset.enrichment=String(stats.enrichment);
   if(eligible.length){const c=document.createElement('canvas');c.width=700;c.height=500;card.append(c);
   // Plot zeros too, then draw co-detected nuclei last so they remain visible.
-  const ordered=eligible.slice().sort((a,b)=>Number(v[a]>0&&w[a]>0)-Number(v[b]>0&&w[b]>0));
+  const ordered=[],positive=[];for(const i of eligible){if(v[i]>0&&w[i]>0)positive.push(i);else ordered.push(i)}for(const i of positive)ordered.push(i);
   if(ordered.length)scatter(c,ordered,i=>v[i],i=>w[i],i=>v[i]>0&&w[i]>0?'#a99af2b0':'#78849a60');
-  c.vpvizExport=()=>({kind:(c.parentElement.querySelector('h3')?.textContent||'co-expression'),entries:[{label:'Both genes detected',color:'#a99af2b0'},{label:'Other nuclei',color:'#78849a60'}]});
-  const axes=document.createElement('div');axes.className='coexpression-axes';axes.textContent='X: '+g+' (max '+xmax.toFixed(2)+') · Y: '+other+' (max '+ymax.toFixed(2)+')';axes.title=d.units;card.append(axes);}
+  c.vpvizExport=()=>({kind:datasetLabel+' · '+g+' × '+other,entries:[{label:'Both genes detected',color:'#a99af2b0'},{label:'Other nuclei',color:'#78849a60'}]});
+  const axes=document.createElement('div');axes.className='coexpression-axes';axes.textContent='X: '+g+' (max '+xmax.toFixed(2)+') · Y: '+other+' (max '+ymax.toFixed(2)+')';axes.title=d.parts?.find(p=>p.id===id)?.d.units||d.units;card.append(axes);}
+  }
   for(const group of groups){const a=measuredIndices(by.get(group),[v,w]),s=coDetectionStats(d,a,v,w),both=s.both,first=s.first-both,second=s.second-both,neither=a.length-first-second-both;rows.push({group,n:a.length,both_positive_pct:a.length?100*both/a.length:'',first_only_pct:a.length?100*first/a.length:'',second_only_pct:a.length?100*second/a.length:'',neither_pct:a.length?100*neither/a.length:'',primary_gene:g,comparison_gene:other,expected_overlap_pct:s.expected_pct??'',enrichment:s.enrichment??'',second_given_first_pct:s.second_given_first_pct??'',first_given_second_pct:s.first_given_second_pct??'',status:a.length?'':'Not measured'})}
  }
  table(rows);

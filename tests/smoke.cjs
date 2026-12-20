@@ -367,6 +367,26 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    await page.locator('#cross-scope').selectOption('custom');
    await page.locator('#cross-custom').fill('Drd1,Drd2,Gad2');
    await page.locator('#cross-scope').selectOption('genome');
+   // Co-expression must not pool datasets when both genes are measured in both.
+   await page.getByRole('button',{name:'Co-expression',exact:true}).click();
+   await page.locator('#second').fill('Drd1');await page.locator('#second').press('Tab');
+   await page.waitForFunction(()=>document.querySelectorAll('.coexpression-card').length===2&&[...document.querySelectorAll('.coexpression-score')].every(e=>Number(e.dataset.total)>0&&e.dataset.gene.toLowerCase()==='drd1'));
+   const separate=await page.evaluate(async()=>{
+    const v=await plotValues(resolvePlot('Drd2')),w=await plotValues(resolvePlot('Drd1'));
+    return data.parts.map(p=>{
+     const ids=Array.from({length:p.d.cells.length},(_,i)=>p.offset+i),s=coDetectionStats(data,ids,v,w);
+     return {id:p.id,n:s.n,both:s.both,expected:s.expected_pct};
+    });
+   });
+   for(const s of separate){
+    const card=page.locator('.coexpression-card[data-dataset="'+s.id+'"]'),score=card.locator('.coexpression-score');
+    assert.equal(await card.locator('canvas').count(),1);
+    assert.equal(Number(await score.getAttribute('data-total')),s.n);
+    assert.equal(Number(await score.getAttribute('data-both')),s.both);
+    assert.equal(Number(await score.getAttribute('data-expected')),s.expected);
+   }
+   await page.getByRole('button',{name:'Cross-species',exact:true}).click();
+   await page.waitForFunction(()=>document.querySelector('canvas[data-sample-comparison]'));
    // Exercise the real histogram/results UI with deterministic synthetic data.
    await page.evaluate(()=>{
     const fake=document.createElement('div');fake.id='evolution-test';document.querySelector('#output').append(fake);
