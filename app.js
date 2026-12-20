@@ -386,7 +386,7 @@ function scatter(c,ids,x,y,color){
  const sx=xmax-xmin||1,sy=ymax-ymin||1;
  let zoom=1,dx=0,dy=0,drag=null,frame=0;
  for(const p of points){p.bx=660*(p.x-xmin)/sx;p.by=460*(p.y-ymin)/sy}
- const nearest=scatterHitIndex(points);
+ let nearest=null;
  const px=p=>20+p.bx*zoom+dx,py=p=>480-p.by*zoom+dy;
  function draw(){ctx.clearRect(0,0,c.width,c.height);let lastColor;for(const p of points){const a=px(p),b=py(p);if(a<0||a>c.width||b<0||b>c.height)continue;if(p.color!==lastColor){ctx.fillStyle=p.color;lastColor=p.color}ctx.fillRect(a,b,2.5,2.5)}}
  function redraw(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw()})}
@@ -437,6 +437,7 @@ function scatter(c,ids,x,y,color){
   const r=bitmapRect(),[a,b]=coords(e,r);
   if(drag){hideTooltip();dx+=a-drag[0];dy+=b-drag[1];drag=[a,b];redraw();return}
   if(a<0||a>c.width||b<0||b>c.height){hideTooltip();return}
+  if(!nearest)nearest=scatterHitIndex(points);
   const best=nearest(a,b,r.width/c.width,r.height/c.height,zoom,dx,dy,c.width,c.height);
   if(best)showTooltip(best,e);else hideTooltip();
  };
@@ -574,6 +575,20 @@ const datasetAuthors={mouse:'Yang',[merfishId]:'Allen',[zhangId]:'Zhang',ottenhe
 const datasetSpeciesLabel=id=>{const sp=datasetSources[id].species;return id===pogonaId?'Bearded dragon':sp[0].toUpperCase()+sp.slice(1)};
 const sampleComparisonLabels=Object.fromEntries(Object.keys(datasetAuthors).map(id=>[id,datasetSpeciesLabel(id)+' · '+datasetAuthors[id]+(experimentalId(id)?' · candidate pallidal (Unverified VP)':'')]));
 // Only the loaded, selected tiles participate, never every dataset in an enabled study.
+// A slice is replaced, never mutated, on a filter change. Partition it once
+// for all per-source plots; avoid scanning the whole slice for every study.
+const sourcePartitionCache=new WeakMap();
+function selectedBySource(d,ids){
+ const cached=sourcePartitionCache.get(ids);if(cached?.d===d)return cached.by;
+ const by=new Map(d.parts?.map(p=>[p.id,[]])||[[d.sourceDataset,[]]]);
+ if(d.parts){for(const i of ids){const group=by.get(d.cells[i].sourceDataset);if(group)group.push(i)}}else by.set(d.sourceDataset,ids);
+ sourcePartitionCache.set(ids,{d,by});return by;
+}
+function detectionMasks(d,ids,vectors){
+ const masks=new Uint8Array(d.cells.length);
+ for(const i of ids){let m=0;for(let j=0;j<vectors.length;j++)if(vectors[j][i]>0)m|=1<<j;masks[i]=m}
+ return masks;
+}
 function crossSelectedDatasets(d){
  const loaded=new Set(d.parts?d.parts.map(p=>p.id):[d.sourceDataset]);
  return sampleComparisonOrder.filter(id=>loaded.has(id)&&activeDatasets.has(id)&&sourceDatasets.includes(id));
@@ -581,11 +596,11 @@ function crossSelectedDatasets(d){
 async function sampleComparison(panel,d,ids,g,v,seq){
  const note=document.createElement('p');note.textContent='Loading experiments…';panel.append(note);
  const available=new Set(crossSelectedDatasets(d));
- const selected=new Set(ids),results=await Promise.all(sampleComparisonOrder.filter(id=>available.has(id)).map(async id=>{
+ const partitions=selectedBySource(d,ids),results=await Promise.all(sampleComparisonOrder.filter(id=>available.has(id)).map(async id=>{
   try{
    const part=d.parts?.find(p=>p.id===id),current=d.sourceDataset===id;
    let source,indices,vector;
-   if(part||current){source=part?part.d:d;indices=part?Array.from({length:source.cells.length},(_,i)=>i).filter(i=>selected.has(i+part.offset)):ids;vector=part?v.subarray(part.offset,part.offset+source.cells.length):v;}
+   if(part||current){source=part?part.d:d;indices=part?(partitions.get(id)||[]).map(i=>i-part.offset):ids;vector=part?v.subarray(part.offset,part.offset+source.cells.length):v;}
    else return {id,reason:'Dataset not selected'};
    const groups=new Map();for(const i of indices){const label=String(source.cells[i].sample??'').trim();if(!label)continue;const key=id==='ottenheimer_rat'?'Pooled rat sample':label;const row=groups.get(key)||{n:0,detected:0};row.n++;row.detected+=Number(vector[i]>0);groups.set(key,row)}
    const samples=[...groups.values()].map(r=>100*r.detected/r.n),ci=sampleCI(samples);
@@ -674,10 +689,10 @@ function renderComposition(d,ids){
 async function crossPanelSummaries(d,ids,seq){
  out.className='sample-output';
  const requested=[...new Map($('panel').value.split(',').map(g=>g.trim()).filter(Boolean).map(g=>[g.toLowerCase(),g])).values()];
- const selected=new Set(ids),sources=crossSelectedDatasets(d).map(id=>{
+ const partitions=selectedBySource(d,ids),sources=crossSelectedDatasets(d).map(id=>{
   const part=d.parts?.find(p=>p.id===id),source=part?part.d:d,groups=new Map(),lookup=new Map();
   source.genes.forEach((g,i)=>{const key=g.toLowerCase();lookup.set(key,lookup.has(key)?-1:i)});
-  const indices=part?source.cells.map((_,i)=>i).filter(i=>selected.has(i+part.offset)):ids;
+  const indices=part?(partitions.get(id)||[]).map(i=>i-part.offset):ids;
   for(const i of indices){const label=String(source.cells[i].sample??'').trim();if(!label)continue;const sample=id==='ottenheimer_rat'?'Pooled rat sample':label;if(!groups.has(sample))groups.set(sample,[]);groups.get(sample).push(i)}
   return {id,source,groups,lookup};
  });
@@ -781,7 +796,7 @@ function crossSpeciesDiscovery(panel,d,ids,seq){
  const result=document.createElement('div');section.append(result);
  const state=Object.fromEntries(['majorClass','cluster','sex','sample','positive','negative'].map(key=>[key,$(key).value])),shared=useSharedClasses();
  const localOnly=!!state.sample||(!shared&&!!state.cluster);
- const selected=new Set(ids);
+ const partitions=selectedBySource(d,ids);
  const allPanels=[...$('panel').options].filter(o=>o.value).map(o=>({label:o.textContent,genes:o.value.split(',')}));
  run.onclick=async()=>{
   run.disabled=true;result.textContent='Preparing matched populations…';
@@ -798,7 +813,7 @@ function crossSpeciesDiscovery(panel,d,ids,seq){
     if(!part&&!current)throw Error('Dataset not selected: '+id);
     const source=part?part.d:d;
     const lookup=new Map();source.genes.forEach((g,i)=>{const key=g.toLowerCase();lookup.set(key,lookup.has(key)?-1:i)});
-    const indices=part?source.cells.map((_,i)=>i).filter(i=>selected.has(i+part.offset)):ids;
+    const indices=part?(partitions.get(id)||[]).map(i=>i-part.offset):ids;
     const samples=new Map();for(const i of indices){const label=String(source.cells[i].sample??'').trim();if(!label)continue;const key=id==='ottenheimer_rat'?'Pooled rat sample':label;if(!samples.has(key))samples.set(key,[]);samples.get(key).push(i)}
     return {id,source,lookup,samples};
    }));
@@ -898,8 +913,7 @@ function expressionRangeControl(legend,state,paint){
 function expressionPlot(c,d,ids,genes,vectors,lo,hi,range=expressionRange(hi),sharedLegend=null){
  const multiple=genes.length>1,counts=new Uint32Array(1<<genes.length);
  // Compute each detection mask once, not on every sort comparison.
- const masks=multiple?new Uint8Array(d.cells.length):null;
- if(multiple)for(const i of (sharedLegend?.ids||ids)){let m=0;for(let j=0;j<vectors.length;j++)if(vectors[j][i]>0)m|=1<<j;masks[i]=m}
+ const masks=multiple?(sharedLegend?.masks||detectionMasks(d,sharedLegend?.ids||ids,vectors)):null;
  const mask=i=>masks[i];
  const neutral=$('dark').checked?'#777b855c':'#8a8e986b';
  let palette=[];const updatePalette=()=>{palette=Array.from({length:129},(_,j)=>color(j/128,0,1))};updatePalette();
@@ -970,7 +984,7 @@ function combinedUMAP(d,ids,g,v,colors,overlayGenes,overlayVectors){
  const p=document.createElement('p');p.className='combined-note';p.textContent=useSharedClasses()?'Shared cell classes · matching colors · separate study UMAPs':d.parts.some(p=>datasetSources[p.id].study!=='Yang/Fang')?'Study-specific annotations · separate UMAPs and normalization denominators':'Shared cluster colors · primate legends show differences';p.title=useSharedClasses()?'Broad classes use source annotations and verified Allen reference transmitter labels. They do not establish fine cell-type homology. Hover a nucleus to see its original annotation. UMAPs, expression denominators and study identities remain separate.':'Colors match original annotation names or unambiguous mouse labels extended by extra markers. Similar names do not establish cell-type homology. Primate legends show clusters without a displayed mouse match. Shared gene symbols: orthology not verified; no joint embedding or batch correction.';p.tabIndex=0;p.setAttribute('aria-description',p.title);const info=$('comparisonInfo');info.hidden=false;info.textContent=useSharedClasses()?'Shared classes ⓘ':'Original clusters ⓘ';info.title=p.textContent+' — '+p.title;info.setAttribute('aria-description',info.title);
  let hi=0;for(const i of ids)hi=Math.max(hi,v[i]);
  const range=expressionRange(hi);
- const populations=d.parts.map(p=>({species:p.id,name:p.label,ids:ids.filter(i=>d.cells[i].sourceDataset===p.id),embedding:subsetUMAP.description(d,p.id)}));
+ const partitions=selectedBySource(d,ids),populations=d.parts.map(p=>({species:p.id,name:p.label,ids:partitions.get(p.id)||[],embedding:subsetUMAP.description(d,p.id)}));
  function tile(pop,row,title,detail){
   if(pop.ids.length){const c=canvas(title,detail);c.parentElement.classList.add('compare-tile');c.parentElement.dataset.species=pop.species;c.parentElement.dataset.row=row;return c}
   const box=document.createElement('div');box.className='compare-tile';box.dataset.species=pop.species;box.dataset.row=row;
@@ -985,12 +999,13 @@ function combinedUMAP(d,ids,g,v,colors,overlayGenes,overlayVectors){
   }
   out.append(key);
  }
+ const displayedMouse=useSharedClasses()?null:new Set((partitions.get('mouse')||[]).map(i=>matched.mappings.get(getAnnotationGroup(d.cells[i],d)).family));
  for(const pop of populations){
   const c=tile(pop,'clusters',pop.name,pop.embedding);if(!c)continue;
   scatter(c,pop.ids,i=>subsetUMAP.x(d,i),i=>subsetUMAP.y(d,i),i=>colors.get(getAnnotationGroup(d.cells[i],d)));
   if(useSharedClasses())continue;
   const key=document.createElement('div');key.className='compare-cluster-key';key.setAttribute('aria-label',pop.name+' cluster legend');
-  const displayedMouse=new Set((populations.find(p=>p.species==='mouse')?.ids||[]).map(i=>matched.mappings.get(getAnnotationGroup(d.cells[i],d)).family));
+
   const omitted=[];
   for(const group of orderedAnnotationGroups([...new Set(pop.ids.map(i=>getAnnotationGroup(d.cells[i],d)))])){
    const m=matched.mappings.get(group);
@@ -1006,7 +1021,7 @@ function combinedUMAP(d,ids,g,v,colors,overlayGenes,overlayVectors){
  }
  const navigation=document.createElement('div');navigation.className='umap-navigation-hint';navigation.textContent='Double-click to reset zoom';navigation.style.gridRow=String(footerRow);out.append(navigation);
  const sharedHost=document.createElement('div');sharedHost.className='shared-expression-toolbar';sharedHost.setAttribute('aria-label','Shared expression colors');out.append(sharedHost);
- const sharedLegend={host:sharedHost,ids,rendered:false};
+ const sharedLegend={host:sharedHost,ids,rendered:false,masks:overlayGenes.length>1?detectionMasks(d,ids,overlayVectors):null};
  if(overlayGenes.length===1){
   const legend=document.createElement('div');legend.className='gene-legend';legend.setAttribute('aria-label','Shared expression color scale');
   expressionRangeControl(legend,range,()=>{});sharedHost.append(legend);sharedLegend.rendered=true;
@@ -1034,9 +1049,9 @@ function syncFilterSliders(){
 // Exact mean of a within-sample permutation null: each stratum retains both
 // marginal detection counts. No Monte Carlo noise or nucleus-level p-values.
 function coDetectionStats(d,ids,v,w){
- const strata=new Map();let first=0,second=0,both=0;
- for(const i of ids){const c=d.cells[i],key=JSON.stringify([c.sourceDataset||d.sourceDataset,String(c.sample??'')]),s=strata.get(key)||{n:0,a:0,b:0};const x=Number(v[i]>0),y=Number(w[i]>0);s.n++;s.a+=x;s.b+=y;first+=x;second+=y;both+=x*y;strata.set(key,s)}
- const n=ids.length,expected=[...strata.values()].reduce((sum,s)=>sum+s.a*s.b/s.n,0);
+ const sources=new Map(),strata=[];let first=0,second=0,both=0;
+ for(const i of ids){const c=d.cells[i],source=c.sourceDataset||d.sourceDataset,sample=String(c.sample??'');let samples=sources.get(source);if(!samples){samples=new Map();sources.set(source,samples)}let s=samples.get(sample);if(!s){s={n:0,a:0,b:0};samples.set(sample,s);strata.push(s)}const x=Number(v[i]>0),y=Number(w[i]>0);s.n++;s.a+=x;s.b+=y;first+=x;second+=y;both+=x*y}
+ const n=ids.length,expected=strata.reduce((sum,s)=>sum+s.a*s.b/s.n,0);
  return {n,first,second,both,observed_pct:n?100*both/n:null,expected_pct:n?100*expected/n:null,enrichment:expected>0?both/expected:null,second_given_first_pct:first?100*both/first:null,first_given_second_pct:second?100*both/second:null};
 }
 function coexpressionPlots(d,ids,groups,by,g,v,comparisons,vectors){
@@ -1063,7 +1078,7 @@ function coexpressionPlots(d,ids,groups,by,g,v,comparisons,vectors){
   scatter(c,ordered,i=>v[i],i=>w[i],i=>v[i]>0&&w[i]>0?'#a99af2b0':'#78849a60');
   c.vpvizExport=()=>({kind:(c.parentElement.querySelector('h3')?.textContent||'co-expression'),entries:[{label:'Both genes detected',color:'#a99af2b0'},{label:'Other nuclei',color:'#78849a60'}]});
   const axes=document.createElement('div');axes.className='coexpression-axes';axes.textContent='X: '+g+' (max '+xmax.toFixed(2)+') · Y: '+other+' (max '+ymax.toFixed(2)+')';axes.title=d.units;card.append(axes);
-  for(const group of groups){const a=by.get(group);let both=0,first=0,second=0,neither=0;for(const i of a){if(v[i]>0&&w[i]>0)both++;else if(v[i]>0)first++;else if(w[i]>0)second++;else neither++}rows.push({group,n:a.length,both_positive_pct:100*both/a.length,first_only_pct:100*first/a.length,second_only_pct:100*second/a.length,neither_pct:100*neither/a.length,primary_gene:g,comparison_gene:other,...(()=>{const s=coDetectionStats(d,a,v,w);return {expected_overlap_pct:s.expected_pct??'',enrichment:s.enrichment??'',second_given_first_pct:s.second_given_first_pct??'',first_given_second_pct:s.first_given_second_pct??''}})()})}
+  for(const group of groups){const a=by.get(group),s=coDetectionStats(d,a,v,w),both=s.both,first=s.first-both,second=s.second-both,neither=a.length-first-second-both;rows.push({group,n:a.length,both_positive_pct:100*both/a.length,first_only_pct:100*first/a.length,second_only_pct:100*second/a.length,neither_pct:100*neither/a.length,primary_gene:g,comparison_gene:other,expected_overlap_pct:s.expected_pct??'',enrichment:s.enrichment??'',second_given_first_pct:s.second_given_first_pct??'',first_given_second_pct:s.first_given_second_pct??''})}
  }
  table(rows);
 }
@@ -1084,10 +1099,11 @@ function plotPopulations(groups,by,ids){
  if(data.species!=='harmonized')return [{name:'',groups,ids,parent:out}];
  const grid=comparisonChartGrid();
  grid.dataset.columnCount=String(data.parts.length);grid.style.setProperty('--chart-columns',tab==='Dot plot'?1:Math.min(3,data.parts.length));if(tab==='Dot plot')grid.classList.add('stacked-dotplots');
+ const partitions=ids?selectedBySource(data,ids):null;
  const sharedLabels=useSharedClasses()?VPVizCellClasses.catalog.filter(c=>groups.some(g=>g.endsWith(' · '+c.label))).map(c=>c.label):null;
  return data.parts.map(p=>{
   const parent=document.createElement('div');parent.className='comparison-chart-column';parent.dataset.species=p.id;grid.append(parent);
-  return {name:p.label,prefix:p.prefix,groups:sharedLabels?sharedLabels.map(label=>p.prefix+' · '+label):groups.filter(g=>g.startsWith(p.prefix+' · ')),ids:ids?.filter(i=>data.cells[i].sourceDataset===p.id),parent};
+  return {name:p.label,prefix:p.prefix,groups:sharedLabels?sharedLabels.map(label=>p.prefix+' · '+label):groups.filter(g=>g.startsWith(p.prefix+' · ')),ids:partitions?.get(p.id),parent};
  });
 }
 function plotLabel(group,pop){return pop.name?group.slice(pop.prefix.length+3):group}
@@ -1176,14 +1192,17 @@ function showGeneWarning(){
  if(invalid)gene.setAttribute('aria-invalid','true');else gene.removeAttribute('aria-invalid');
  return invalid;
 }
+function spatialSectionRows(d,ids,v){
+ const selected=new Set(ids),sectionRows=new Map();let max=0;
+ for(let i=0;i<d.cells.length;i++){const c=d.cells[i];if(!Number.isFinite(c.spatial_x)||!Number.isFinite(c.spatial_y))continue;let row=sectionRows.get(c.section);if(!row){row={rows:[],points:[]};sectionRows.set(c.section,row)}const point={c,i};row.rows.push(point);if(selected.has(i)){row.points.push(point);max=Math.max(max,v[i])}}
+ return {sectionRows,max};
+}
 function spatialPlot(host,d,ids,g,v){
- const all=d.cells.map((c,i)=>({c,i})).filter(({c})=>Number.isFinite(c.spatial_x)&&Number.isFinite(c.spatial_y));
- const selected=new Set(ids),sections=[...new Set(all.map(({c})=>c.section))].sort();
- const shown=all.filter(({i})=>selected.has(i)),max=Math.max(0,...shown.map(({i})=>v[i]));
+ const {sectionRows,max}=spatialSectionRows(d,ids,v),sections=[...sectionRows.keys()].sort();
  const note=document.createElement('p');note.textContent=sections.length+(d.sourceDataset===zhangId?' coronal / sagittal sections':' coronal sections')+' · '+(d.sourceDataset===axolotlId?'Pallidal candidate (not validated VP); pale gray = surrounding section':([merfishId,zhangId].includes(d.sourceDataset)?'Kim VP mask':'VP cells only'))+'. Gray = undetected; color = '+g+' (log1p(CP10K), '+d.genes.length+' measured genes). Scale is within this dataset.';host.append(note);
  let grid=null,lastDonor=null;
  for(const section of sections){
-  const rows=all.filter(({c})=>c.section===section),points=rows.filter(({i})=>selected.has(i));
+  const {rows,points}=sectionRows.get(section);
   const specimen=rows[0].c;
   if(!grid||(d.sourceDataset===zhangId&&specimen.sample!==lastDonor)){
    if(d.sourceDataset===zhangId){const heading=document.createElement('h3');heading.className='spatial-donor';heading.textContent=specimen.sample+' · '+specimen.sex+' · '+specimen.plane;host.append(heading)}
@@ -1218,7 +1237,7 @@ async function spatialRows(d,ids,symbol,seq){
   }
   const g=geneIndex(p.d).folded.get(symbol.trim().toLowerCase());
   if(!g){const note=document.createElement('p');note.textContent=(symbol||'Gene')+' not measured in this dataset.';host.append(note);continue}
-  const local=ids.filter(i=>i>=p.offset&&i<p.offset+p.d.cells.length).map(i=>i-p.offset);
+  const local=(selectedBySource(d,ids).get(p.id)||[]).map(i=>i-p.offset);
   const v=await decodeGene(p.d,geneIndex(p.d).exact.get(g),p.id);
   if(seq!==epoch)return;
   spatialPlot(host,p.d,local,g,v);

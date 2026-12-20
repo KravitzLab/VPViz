@@ -51,6 +51,7 @@ jobs:
           sed -i 's|name="vpviz-umap-root" content="embeddings/"|name="vpviz-umap-root" content="/VPViz-data/embeddings/"|' site/index.html
           grep -q 'name="vpviz-umap-root" content="/VPViz-data/embeddings/"' site/index.html
           node --check app.js
+          node tests/performance.cjs
           node --check assets/cell-classes.js
           node --check assets/recompute-umap.js
           node --check assets/umap-worker.js
