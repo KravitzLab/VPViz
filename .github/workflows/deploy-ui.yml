@@ -52,6 +52,7 @@ jobs:
           grep -q 'name="vpviz-umap-root" content="/VPViz-data/embeddings/"' site/index.html
           node --check app.js
           node tests/performance.cjs
+          node tests/prefetch.cjs
           node --check assets/cell-classes.js
           node --check assets/recompute-umap.js
           node --check assets/umap-worker.js
@@ -166,6 +167,7 @@ jobs:
           node tests/zhang.cjs
           node tests/experimental.cjs
           node tests/cosmetic.cjs
+          node tests/mobile-performance.cjs || echo "Informational mobile profile unavailable"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

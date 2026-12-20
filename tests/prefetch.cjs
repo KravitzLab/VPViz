@@ -1,0 +1,43 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),{performance}=require('node:perf_hooks');
+const app=fs.readFileSync('app.js','utf8');
+function block(a,b){const x=app.indexOf(a),y=app.indexOf(b,x+1);assert(x>=0&&y>x);return app.slice(x,y)}
+const {orderedPrefetch,geneWindow,summarize,summaryCounts,selectedSourceSamples,singleClusterColors,setShared}=new Function(
+ 'let shared=false;const useSharedClasses=()=>shared;const getAnnotationGroup=c=>c.shared;const getAnnotationInfo=c=>({color:c.color});'+
+ block('const summaryCache=','function canvas(')+block('const sourcePartitionCache=','function crossSelectedDatasets')+
+ block('const foldedSourceLookups=','async function crossPanelSummaries(')+block('const singleColorCache=','function compareClusterColors(')+
+ 'return {orderedPrefetch,geneWindow,summarize,summaryCounts,selectedSourceSamples,singleClusterColors,setShared:x=>shared=x}'
+)();
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+const oldSummary=(ids,v)=>{let sum=0,pos=0;for(const i of ids){sum+=v[i];pos+=v[i]>0}return {n:ids.length,mean:sum/ids.length,pct:100*pos/ids.length}};
+const source={sourceDataset:'mouse',genes:['Drd1','DRD1','Gad2'],cells:[{sample:'A',cluster:'z',shared:'GABA',color:'pink'},{sample:' ',cluster:'a',shared:'Glut',color:'blue'},{sample:'B',cluster:'z',shared:'GABA',color:'pink'},{sample:null,cluster:'a',shared:'Glut',color:'blue'}]};
+const rat={sourceDataset:'ottenheimer_rat',genes:['Gad2'],cells:[{sample:'1'},{sample:'2'},{sample:null}]};
+const d={cells:[...source.cells.map(c=>({...c,sourceDataset:'mouse'})),...rat.cells.map(c=>({...c,sourceDataset:'ottenheimer_rat'}))],parts:[{id:'mouse',offset:0,d:source},{id:'ottenheimer_rat',offset:4,d:rat}]};
+const ids=[0,1,2,3,4,5,6];const s=selectedSourceSamples(d,ids,'mouse');
+assert.deepEqual([...s.groups],[['A',[0]],['B',[2]]]);
+assert.equal(s.lookup.get('drd1'),-1);assert.equal(s.lookup.get('gad2'),2);
+assert.equal(s,selectedSourceSamples(d,ids,'mouse'));
+assert.deepEqual([...selectedSourceSamples(d,ids,'ottenheimer_rat').groups],[['Pooled rat sample',[0,1]]]);
+assert.deepEqual([...selectedSourceSamples(d,[2,5],'mouse').groups],[['B',[2]]]);
+assert.deepEqual([...selectedSourceSamples(source,[2,0],'mouse').groups],[['B',[2]],['A',[0]]]);
+for(const shared of [false,true,false]){
+ setShared(shared);const expected=shared?new Map(source.cells.map(c=>[c.shared,c.color])):new Map(['a','z'].map((g,i)=>[g,'hsl('+((i*137.508)%360)+' 65% 48%)']));
+ assert.deepEqual(singleClusterColors(source),expected);assert.equal(singleClusterColors(source),singleClusterColors(source));
+}
+const v=new Float64Array([0,1,0,4,5,0,1]);for(const slice of [ids,[1,5,4],[],[6,2,0]]){assert.deepEqual(summarize(slice,v),oldSummary(slice,v));assert.equal(summaryCounts(slice,v).detected,slice.reduce((n,i)=>n+Number(v[i]>0),0));assert.equal(summarize(slice,v),summarize(slice,v));assert.deepEqual(summarize(slice,v.slice().reverse()),oldSummary(slice,v.slice().reverse()));}
+async function main(){
+ const items=Array.from({length:12},(_,i)=>i);let active=0,max=0,started=0;
+ const work=async i=>{active++;started++;max=Math.max(max,active);await delay(18+(i%3)*5);active--;return i*2};
+ let t=performance.now(),serial=[];for(const i of items)serial.push([i,await work(i)]);const old=performance.now()-t;
+ max=0;started=0;let results=[];t=performance.now();for await(const item of orderedPrefetch(items,geneWindow(4),work))results.push(item);const elapsed=performance.now()-t;
+ assert.deepEqual(results,serial);assert.equal(max,4);assert.equal(started,12);
+ console.log('Mock four-source gene latency (12 jobs, 18–28 ms each): '+old.toFixed(1)+' ms → '+elapsed.toFixed(1)+' ms ('+(old/elapsed).toFixed(2)+'x)');
+ let current=true;started=0;results=[];const job=orderedPrefetch(items,3,async i=>{started++;await delay(8);return i},()=>current);for await(const item of job){results.push(item);current=false;}assert.deepEqual(results,[[0,0]]);assert(started<=4);
+ await assert.rejects(async()=>{for await(const _ of orderedPrefetch(items,4,async i=>{await delay(i?1:10);throw Error('gene '+i)})){}},/gene 0/);
+ assert.equal(geneWindow(11),2);assert.equal(geneWindow(1),4);
+ const n=192443,inds=Array.from({length:n},(_,i)=>i),vec=Float64Array.from(inds,i=>i%3?0:Math.log1p(i%17));assert.deepEqual(summarize(inds,vec),oldSummary(inds,vec));
+ function bench(fn){let a=[];for(let i=0;i<25;i++){const t=performance.now();fn();a.push(performance.now()-t)}return a.sort((a,b)=>a-b)[12]}
+ const before=bench(()=>oldSummary(inds,vec)),after=bench(()=>summarize(inds,vec));console.log('Repeated summary (192443 synthetic indices): '+before.toFixed(3)+' ms → '+after.toFixed(3)+' ms');
+ console.log('Prefetch order, bounds, cancellation, rejection, summary and color/sample cache checks passed');
+}
+main().catch(e=>{console.error(e);process.exitCode=1});

@@ -318,7 +318,30 @@ async function values(g){
   v.i.forEach((i,j)=>{if(!Number.isInteger(i)||i<0||i>=a.length||!Number.isFinite(v.v[j]))throw Error('Invalid gene entry');a[i]=v.v[j]});return a;
  });
 }
-function summarize(ids,v){let sum=0,pos=0;for(const i of ids){sum+=v[i];pos+=v[i]>0}return {n:ids.length,mean:sum/ids.length,pct:100*pos/ids.length}}
+// Both slice indices and decoded vectors are immutable. Weak keys prevent
+// summaries from pinning discarded selections or evicted expression vectors.
+const summaryCache=new WeakMap();
+function summaryCounts(ids,v){
+ let byVector=summaryCache.get(ids);if(!byVector){byVector=new WeakMap();summaryCache.set(ids,byVector)}
+ let result=byVector.get(v);if(result)return result;
+ let sum=0,pos=0;for(const i of ids){const x=v[i];sum+=x;pos+=x>0}
+ result={summary:{n:ids.length,mean:sum/ids.length,pct:100*pos/ids.length},detected:pos};byVector.set(v,result);return result;
+}
+function summarize(ids,v){return summaryCounts(ids,v).summary}
+// Start a small, ordered window of independent gene jobs. Results are
+// consumed in input order; stale/error paths never leave unhandled rejections.
+const geneWindow=sourceCount=>Math.max(2,Math.min(4,Math.floor(16/Math.max(1,sourceCount))));
+async function* orderedPrefetch(items,width,work,isCurrent=()=>true){
+ const pending=new Map();let next=0;
+ function fill(){while(isCurrent()&&next<items.length&&pending.size<width){const i=next++;pending.set(i,Promise.resolve().then(()=>work(items[i],i)).then(value=>({ok:true,value}),error=>({ok:false,error})))}}
+ fill();
+ for(let i=0;i<items.length&&isCurrent();i++){
+  const job=pending.get(i);if(!job)return;
+  const result=await job;pending.delete(i);if(!isCurrent())return;
+  if(!result.ok)throw result.error;
+  fill();yield [items[i],result.value];
+ }
+}
 function canvas(title,details=''){const box=document.createElement('div'),h=document.createElement('h3');h.className='plot-title';h.textContent=title;if(details){h.title=details;h.tabIndex=0;h.setAttribute('aria-description',details);h.classList.add('has-details')}box.append(h);const c=document.createElement('canvas');c.width=700;c.height=500;box.append(c);out.append(box);return c}
 function hideClusterTooltips(except=null){out.querySelectorAll('.cluster-tooltip').forEach(t=>{if(t!==except)t.hidden=true})}
 document.addEventListener('scroll',()=>hideClusterTooltips(),true);
@@ -686,25 +709,29 @@ function renderComposition(d,ids){
  const tbl=document.createElement('table');tbl.innerHTML='<thead><tr><th>Dataset</th><th>Sampling</th><th>Sample</th><th>Count</th><th>Denominator</th><th>%</th></tr></thead><tbody>'+selectedRows.map(r=>'<tr><td>'+esc(r.dataset)+'</td><td>'+esc(r.sampling_scope)+'</td><td>'+esc(r.level==='dataset'?'Pooled':r.sample)+'</td><td>'+r.class_n+'</td><td>'+r.denominator_n+'</td><td>'+(r.percent===''?(r.included_in_composition_chart?'N/A':'Excluded'):r.percent.toFixed(2))+'</td></tr>').join('')+'</tbody>';details.append(tbl);
  const download=document.createElement('button');download.textContent='Download composition CSV';download.onclick=()=>{const q=x=>'"'+String(x??'').replace(/"/g,'""')+'"',csv=[keys.map(q).join(','),...exportRows.map(r=>keys.map(k=>q(r[k])).join(','))].join('\n'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download='VPViz-cell-composition.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};details.append(download);
 }
+const foldedSourceLookups=new WeakMap(),sourceSampleCache=new WeakMap();
+function foldedSourceLookup(source){
+ let lookup=foldedSourceLookups.get(source);if(!lookup){lookup=new Map();source.genes.forEach((g,i)=>{const key=g.toLowerCase();lookup.set(key,lookup.has(key)?-1:i)});foldedSourceLookups.set(source,lookup)}return lookup;
+}
+function selectedSourceSamples(d,ids,id){
+ let cached=sourceSampleCache.get(ids);if(cached?.d!==d){cached={d,by:new Map()};sourceSampleCache.set(ids,cached)}
+ if(cached.by.has(id))return cached.by.get(id);
+ const part=d.parts?.find(p=>p.id===id),source=part?part.d:d,groups=new Map(),lookup=foldedSourceLookup(source);
+ const indices=part?(selectedBySource(d,ids).get(id)||[]).map(i=>i-part.offset):ids;
+ for(const i of indices){const label=String(source.cells[i].sample??'').trim();if(!label)continue;const sample=id==='ottenheimer_rat'?'Pooled rat sample':label;if(!groups.has(sample))groups.set(sample,[]);groups.get(sample).push(i)}
+ const result={id,source,groups,lookup};cached.by.set(id,result);return result;
+}
 async function crossPanelSummaries(d,ids,seq){
  out.className='sample-output';
  const requested=[...new Map($('panel').value.split(',').map(g=>g.trim()).filter(Boolean).map(g=>[g.toLowerCase(),g])).values()];
- const partitions=selectedBySource(d,ids),sources=crossSelectedDatasets(d).map(id=>{
-  const part=d.parts?.find(p=>p.id===id),source=part?part.d:d,groups=new Map(),lookup=new Map();
-  source.genes.forEach((g,i)=>{const key=g.toLowerCase();lookup.set(key,lookup.has(key)?-1:i)});
-  const indices=part?(partitions.get(id)||[]).map(i=>i-part.offset):ids;
-  for(const i of indices){const label=String(source.cells[i].sample??'').trim();if(!label)continue;const sample=id==='ottenheimer_rat'?'Pooled rat sample':label;if(!groups.has(sample))groups.set(sample,[]);groups.get(sample).push(i)}
-  return {id,source,groups,lookup};
- });
+ const sources=crossSelectedDatasets(d).map(id=>selectedSourceSamples(d,ids,id));
  const panel=document.createElement('div');panel.className='sample-right-panel';out.append(panel);
  const note=document.createElement('p');note.textContent='Detection (%) · each gene scales to its largest sample + 10%. Not measured ≠ zero.';panel.append(note);
  const progress=document.createElement('p');panel.append(progress);
  crossSpeciesDiscovery(panel,d,ids,seq);
  const rows=[];
- for(const g of requested){
-  if(seq!==epoch||!panel.isConnected)return;
-  progress.textContent='Loading '+g+'…';
-  const results=await Promise.all(sources.map(async({id,source,groups,lookup})=>{
+ const current=()=>seq===epoch&&panel.isConnected;
+ const readGene=g=>Promise.all(sources.map(async({id,source,groups,lookup})=>{
    const idx=lookup.get(g.toLowerCase());
    const unavailable=reason=>({id,reason,samples:[]});
    if(idx===undefined||idx<0)return unavailable(idx<0?'Ambiguous gene symbol':'Not measured');
@@ -712,17 +739,20 @@ async function crossPanelSummaries(d,ids,seq){
    try{
     const v=await decodeGene(source,idx,id),samples=[],sampleRows=[];
     for(const [sample,indices] of groups){
-     const stats=summarize(indices,v),detected=indices.reduce((n,i)=>n+Number(v[i]>0),0);
+     const {summary:stats,detected}=summaryCounts(indices,v);
      samples.push(stats.pct);sampleRows.push({dataset:sampleComparisonLabels[id],sample,gene:g,profiles:stats.n,detected,detection_pct:stats.pct,mean_expression:stats.mean});
     }
     return {id,samples,...sampleCI(samples),sampleRows};
    }catch(e){return unavailable(e.message||'Data unavailable')}
-  }));
-  if(seq!==epoch||!panel.isConnected)return;
+ }));
+ progress.textContent='Loading marker panel…';
+ for await(const [g,results] of orderedPrefetch(requested,geneWindow(sources.length),readGene,current)){
+  if(!current())return;
   for(const r of results){if(r.sampleRows){rows.push(...r.sampleRows);delete r.sampleRows}}
   const section=document.createElement('section');section.className='cross-panel-gene';section.dataset.gene=g;panel.insertBefore(section,progress);
   drawSampleComparison(section,g,results);
  }
+ if(!current())return;
  progress.remove();
  if(rows.length){const details=document.createElement('details');details.className='sample-data-details';const caption=document.createElement('summary');caption.textContent='Sample data · marker panel (measured genes only)';details.append(caption);out.append(details);const before=new Set(out.children);table(rows);for(const child of [...out.children])if(!before.has(child))details.append(child)}
 }
@@ -796,7 +826,6 @@ function crossSpeciesDiscovery(panel,d,ids,seq){
  const result=document.createElement('div');section.append(result);
  const state=Object.fromEntries(['majorClass','cluster','sex','sample','positive','negative'].map(key=>[key,$(key).value])),shared=useSharedClasses();
  const localOnly=!!state.sample||(!shared&&!!state.cluster);
- const partitions=selectedBySource(d,ids);
  const allPanels=[...$('panel').options].filter(o=>o.value).map(o=>({label:o.textContent,genes:o.value.split(',')}));
  run.onclick=async()=>{
   run.disabled=true;result.textContent='Preparing matched populations…';
@@ -811,10 +840,7 @@ function crossSpeciesDiscovery(panel,d,ids,seq){
    const sources=await Promise.all(available.map(async id=>{
     const part=d.parts?.find(p=>p.id===id),current=d.sourceDataset===id;
     if(!part&&!current)throw Error('Dataset not selected: '+id);
-    const source=part?part.d:d;
-    const lookup=new Map();source.genes.forEach((g,i)=>{const key=g.toLowerCase();lookup.set(key,lookup.has(key)?-1:i)});
-    const indices=part?(partitions.get(id)||[]).map(i=>i-part.offset):ids;
-    const samples=new Map();for(const i of indices){const label=String(source.cells[i].sample??'').trim();if(!label)continue;const key=id==='ottenheimer_rat'?'Pooled rat sample':label;if(!samples.has(key))samples.set(key,[]);samples.get(key).push(i)}
+    const {source,lookup,groups:samples}=selectedSourceSamples(d,ids,id);
     return {id,source,lookup,samples};
    }));
    if(seq!==epoch||!section.isConnected)return;
@@ -827,21 +853,21 @@ function crossSpeciesDiscovery(panel,d,ids,seq){
    const rows=[];let completed=0;
    const anchors=kind==='association'?await Promise.all(usable.map(async s=>{const j=s.lookup.get(anchorGene.toLowerCase());if(j==null||j<0)throw Error('Anchor gene unavailable in '+sampleComparisonLabels[s.id]);return decodeGene(s.source,j,s.id)})):null;
    if(anchors){for(const [i,s] of usable.entries()){const supported=[...s.samples.values()].filter(indices=>{const n=indices.reduce((n,j)=>n+Number(anchors[i][j]>0),0);return n>=5&&indices.length-n>=5}).length;s.eligible=supported;if(!supported)throw Error('Insufficient anchor-positive/negative nuclei in '+sampleComparisonLabels[s.id]+'. Change the slice or anchor.');}}
-   // Bounded parallelism: at most one gene per source at a time.
-   for(const gene of comparable){
-    if(seq!==epoch||!section.isConnected)return;
-    const stats=await Promise.all(usable.map(async(s,i)=>{
+   const current=()=>seq===epoch&&section.isConnected;
+   const readGene=gene=>Promise.all(usable.map(async(s,i)=>{
      const vec=await decodeGene(s.source,s.lookup.get(gene.toLowerCase()),s.id);
      if(anchors)return crossAssociation(s.samples,anchors[i],vec);
-     const rates=[...s.samples.values()].map(a=>100*a.reduce((n,i)=>n+Number(vec[i]>0),0)/a.length);
+     const rates=[...s.samples.values()].map(a=>summarize(a,vec).pct);
      return {detection_pct:crossMean(rates)};
-    }));
+   }));
+   for await(const [gene,stats] of orderedPrefetch(comparable,geneWindow(usable.length),readGene,current)){
+    if(!current())return;
+    result.textContent='Scanning '+(++completed)+' / '+comparable.length+' shared genes…';
     const means=stats.map(s=>anchors?s.association_pp:s.detection_pct),grouped=crossAggregate(usable,means,groupUnit),vals=[...grouped.values()];
     if(kind!=='association'&&(kind==='conserved'?Math.min(...vals):Math.max(...vals))<floor)continue;
     let r=kind==='conserved'?crossConservation(gene,vals):crossSpeciesRank(gene,grouped.get(chosen),[...grouped].filter(([k])=>k!==chosen).map(([,v])=>v));
     if(kind==='association'&&r){r={gene,target_association_pp:r.target_pct,other_association_pp:r.other_pct,difference_pp:r.difference_pp,minimum_advantage_pp:r.minimum_advantage_pp,absolute_difference_pp:Math.abs(r.difference_pp)}}
     if(r){const datasetValues=Object.fromEntries(usable.map((s,i)=>['dataset:'+s.id,means[i]])),groupValues=Object.fromEntries([...grouped].map(([k,v])=>['group:'+k,v]));const extra=anchors?Object.fromEntries(usable.flatMap((s,i)=>[['positive:'+s.id,stats[i].positive_pct],['negative:'+s.id,stats[i].negative_pct],['observed:'+s.id,stats[i].observed_pct],['expected:'+s.id,stats[i].expected_pct],['enrichment:'+s.id,stats[i].enrichment??'']])):{};rows.push({...r,...groupValues,...datasetValues,...extra});}
-    result.textContent='Scanning '+(++completed)+' / '+comparable.length+' shared genes…';
    }
    if(seq!==epoch||!section.isConnected)return;
    result.replaceChildren();
@@ -879,8 +905,8 @@ async function sampleSummaries(d,ids,g,v){
   groups.get(sample).push(i);
  }
  const rows=[...groups.entries()].sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).map(([sample,indices])=>{
-  const s=summarize(indices,v),sex=[...new Set(indices.map(i=>d.cells[i].sex).filter(Boolean))].sort().join('; ');
-  return {sample,sex,gene:g,nuclei:s.n,detected:indices.reduce((sum,i)=>sum+Number(v[i]>0),0),detection_pct:s.pct,mean_expression:s.mean};
+  const {summary:s,detected}=summaryCounts(indices,v),sex=[...new Set(indices.map(i=>d.cells[i].sex).filter(Boolean))].sort().join('; ');
+  return {sample,sex,gene:g,nuclei:s.n,detected,detection_pct:s.pct,mean_expression:s.mean};
  });
  out.className='sample-output';
  const details='Each row is one source sample/animal label. Summaries include zero counts and respect all selection filters. Sample labels are not necessarily independent animals. No inferential statistics are calculated.';
@@ -946,6 +972,15 @@ function expressionPlot(c,d,ids,genes,vectors,lo,hi,range=expressionRange(hi),sh
 // Visual matching only: exact annotation names first, then an unambiguous
 // mouse annotation extended by extra marker tokens. Never merge by one marker.
 const comparisonColorCache=new WeakMap();
+const singleColorCache=new WeakMap();
+function singleClusterColors(d){
+ let byScheme=singleColorCache.get(d);if(!byScheme){byScheme=new Map();singleColorCache.set(d,byScheme)}
+ const shared=useSharedClasses();if(!byScheme.has(shared)){
+  const colors=shared?new Map(d.cells.map(c=>[getAnnotationGroup(c,d),getAnnotationInfo(c,d).color])):new Map([...new Set(d.cells.map(c=>c.cluster))].sort().map((g,i)=>[g,'hsl('+((i*137.508)%360)+' 65% 48%)']));
+  byScheme.set(shared,colors);
+ }
+ return byScheme.get(shared);
+}
 function compareClusterColors(d){
  let byScheme=comparisonColorCache.get(d);if(!byScheme){byScheme=new Map();comparisonColorCache.set(d,byScheme)}
  const scheme=useSharedClasses();if(!byScheme.has(scheme))byScheme.set(scheme,computeComparisonColors(d));
@@ -1257,7 +1292,7 @@ function drawMaskComparison(host,a){
   ctx.strokeStyle=getComputedStyle(document.body).color;ctx.fillStyle=ctx.strokeStyle;ctx.font='12px system-ui';ctx.beginPath();ctx.moveTo(22,320);ctx.lineTo(22+scale*.5,320);ctx.stroke();ctx.fillText('0.5 mm',22,312);
  }
 }
-async function render(progress){$('comparisonInfo').hidden=true;syncSidebar();const n=['positive','negative'].reduce((s,id)=>s+new Set($(id).value.split(',').map(x=>x.trim()).filter(Boolean)).size,0);if($('detectionCount'))$('detectionCount').textContent=n?'('+n+' conditions)':'';if(n&&document.querySelector('.slice-genes'))document.querySelector('.slice-genes').open=true;if(!data)return;if(tab==='Cross-species'&&!compositionActive()&&!$('panel').value&&showGeneWarning()){++epoch;out.replaceChildren();status.textContent='Choose a valid gene.';status.title='Gene selection';return}const seq=++epoch,selectionKey=umapSelectionSignature();subsetUMAP.begin(data,selectionKey);status.removeAttribute('title');status.removeAttribute('aria-description');status.textContent=compositionActive()?'Counting cell classes…':'Loading expression…';try{const d=data;let slice=lastSlice;if(!slice||slice.d!==d||slice.key!==selectionKey){const filterInputs={positive:$('positive').value,negative:$('negative').value};const major=$('majorClass').value,cluster=$('cluster').value,sex=$('sex').value,sample=$('sample').value;let ids=[];for(let i=0;i<d.cells.length;i++){const c=d.cells[i];if((!major||populationClass(c,d)===major)&&(!cluster||annotationSelection(c,d)===cluster)&&(!sex||String(c.sex)===sex)&&(!sample||String(c.sample)===sample))ids.push(i)}const by=new Map();for(const [field,positive] of [['positive',true],['negative',false]]){for(const symbol of [...new Set(filterInputs[field].split(',').map(x=>x.trim()).filter(Boolean))]){const gene=resolve(symbol);if(!gene)throw Error('Filter gene not found: '+symbol);const vec=await values(gene);if(seq!==epoch)return;ids=ids.filter(i=>(vec[i]>0)===positive)}}if(seq!==epoch)return;if(selectionKey!==umapSelectionSignature()){subsetUMAP.begin(data,umapSelectionSignature());return}for(const i of ids){const g=getAnnotationGroup(d.cells[i],d);if(!by.has(g))by.set(g,[]);by.get(g).push(i)}const groups=orderedAnnotationGroups([...by.keys()]);slice={d,key:selectionKey,ids,by,groups};lastSlice=slice;datasetSlices.set(d,slice)}if(seq!==epoch)return;if(selectionKey!==umapSelectionSignature()){subsetUMAP.begin(data,umapSelectionSignature());return}const {ids,by,groups}=slice;if(typeof progress==='function'){await progress(85,'Preparing plots',false);if(seq!==epoch)return}subsetUMAP.sync(d,ids,selectionKey);if($('selectionSummary'))$('selectionSummary').innerHTML='<strong>'+ids.length.toLocaleString()+' / '+d.cells.length.toLocaleString()+'</strong> '+profileUnit(d)+' selected · '+(100*ids.length/d.cells.length).toFixed(1)+'%';if(compositionActive()){if(typeof progress==='function'){await progress(92,'Drawing composition');if(seq!==epoch)return}out.replaceChildren();out.className='composition-output';status.textContent=ids.length.toLocaleString()+' '+profileUnit(d)+' · cell composition';renderComposition(d,ids);return}if(!ids.length)throw Error('No '+profileUnit(d)+' selected');if(tab==='Spatial'){out.replaceChildren();out.className='';await spatialRows(d,ids,$('gene').value,seq);if(seq===epoch)status.textContent=ids.length.toLocaleString()+' '+profileUnit(d)+' · spatial'+(spatialParts(d).some(p=>p.id===axolotlId)?' · axolotl candidate, not validated VP':'');return}if(tab==='Find markers'){out.innerHTML='';await findGenes(d,ids,seq);return}if(tab==='Cross-species'&&$('panel').value){out.replaceChildren();status.textContent=(d.displayLabel||d.species)+' · '+ids.length.toLocaleString()+' '+profileUnit(d)+' · marker panel';status.title=d.units;await crossPanelSummaries(d,ids,seq);return}const g=resolve($('gene').value);let v,genes,vs,overlayGenes,overlayVectors,comparisons,comparisonVectors;if(tab==='Dot plot'){genes=[...new Set($('multi').value.split(',').map(x=>x.trim()).filter(Boolean).map(resolve))];if(!genes.length)throw Error('No candidate genes available. Choose a different panel or enter gene symbols.');if(genes.includes(undefined))throw Error('One or more panel genes not found; check gene symbols.');if(genes.length>50)throw Error('Maximum 50 genes');vs=await Promise.all(genes.map(values))}else if(tab==='UMAP'){if(!g)throw Error('Primary gene not found');const extra=$('overlayGenes').value.split(',').map(x=>x.trim()).filter(Boolean).map(x=>{const gene=resolve(x);if(!gene)throw Error('Overlay gene not found: '+x);return gene});overlayGenes=[...new Set([g,...extra])];if(overlayGenes.length>3)throw Error('UMAP supports up to three genes');overlayVectors=await Promise.all(overlayGenes.map(values));v=overlayVectors[0]}else{v=await values(g);if(tab==='Co-expression'){comparisons=[...new Set($('second').value.split(',').map(x=>x.trim()).filter(Boolean).map(x=>{const found=resolve(x);if(!found)throw Error('Comparison gene not found: '+x);return found}))].filter(x=>x!==g);if(!comparisons.length)throw Error('Enter at least one different comparison gene');if(comparisons.length>12)throw Error('Choose up to 12 comparison genes');comparisonVectors=await Promise.all(comparisons.map(values))}}if(seq!==epoch)return;if(typeof progress==='function'){await progress(92,'Drawing plots');if(seq!==epoch)return}out.innerHTML='';status.textContent=(d.displayLabel||d.species)+' · '+ids.length.toLocaleString()+' '+profileUnit(d)+' · '+d.genes.length.toLocaleString()+' genes';status.title=d.units;status.setAttribute('aria-description',d.units);if(tab==='UMAP'){out.className='plots';const colors=d.species==='harmonized'?compareClusterColors(d).colors:useSharedClasses()?new Map(d.cells.map(c=>[getAnnotationGroup(c,d),getAnnotationInfo(c,d).color])):new Map([...new Set(d.cells.map(c=>c.cluster))].sort().map((g,i)=>[g,'hsl('+((i*137.508)%360)+' 65% 48%)']));if(d.species==='harmonized'){combinedUMAP(d,ids,g,v,colors,overlayGenes,overlayVectors)}else{out.className='plots single-aligned-umaps aligned-umaps';const toolbar=document.createElement('div');toolbar.className='shared-expression-toolbar';toolbar.setAttribute('aria-label','Expression colors');out.append(toolbar);scatter(canvas(useSharedClasses()?'Shared cell classes':'Cell clusters',subsetUMAP.description(d)),ids,i=>subsetUMAP.x(d,i),i=>subsetUMAP.y(d,i),i=>colors.get(getAnnotationGroup(d.cells[i],d)));let lo=Infinity,hi=-Infinity;for(const i of ids){lo=Math.min(lo,v[i]);hi=Math.max(hi,v[i])}expressionPlot(canvas(overlayGenes.length>1?overlayGenes.join(' + ')+' · Detection':g+' · Expression',subsetUMAP.description(d)+' · '+d.units+(overlayGenes.length>1?' · Detected combinations':' · Range 0–'+hi.toPrecision(3))),d,ids,overlayGenes,overlayVectors,0,hi,expressionRange(hi),{host:toolbar,ids,rendered:false,detectionHost:out.appendChild(Object.assign(document.createElement('div'),{className:'single-expression-key'}))});}out.insertAdjacentHTML('beforeend','<div class="legend cell-class-key">'+groups.map(g=>'<span><i class="swatch" style="background:'+colors.get(g)+'"></i>'+esc(g)+'</span>').join('')+'</div>')}else{out.className='';if(tab==='Dot plot'){dotPlot(groups,by,genes,vs)}else if(tab==='Spatial'){spatialPlot(out,d,ids,g,v)}else if(tab==='Violin'){violinPlot(g,ids,groups,by,v)}else if(tab==='Co-expression'){coexpressionPlots(d,ids,groups,by,g,v,comparisons,comparisonVectors)}else if(tab==='Cross-species'){await sampleSummaries(d,ids,g,v)}else{table(groups.map(group=>annotationSummary({group,gene:g,...summarize(by.get(group),v)})))}}}catch(e){if(seq===epoch){out.innerHTML='';status.removeAttribute('title');status.removeAttribute('aria-description');status.textContent=e.name==='TimeoutError'?'Expression request timed out.':e.message;const retry=document.createElement('button');retry.textContent='Retry';retry.onclick=render;status.append(' ',retry)}}}
+async function render(progress){$('comparisonInfo').hidden=true;syncSidebar();const n=['positive','negative'].reduce((s,id)=>s+new Set($(id).value.split(',').map(x=>x.trim()).filter(Boolean)).size,0);if($('detectionCount'))$('detectionCount').textContent=n?'('+n+' conditions)':'';if(n&&document.querySelector('.slice-genes'))document.querySelector('.slice-genes').open=true;if(!data)return;if(tab==='Cross-species'&&!compositionActive()&&!$('panel').value&&showGeneWarning()){++epoch;out.replaceChildren();status.textContent='Choose a valid gene.';status.title='Gene selection';return}const seq=++epoch,selectionKey=umapSelectionSignature();subsetUMAP.begin(data,selectionKey);status.removeAttribute('title');status.removeAttribute('aria-description');status.textContent=compositionActive()?'Counting cell classes…':'Loading expression…';try{const d=data;let slice=lastSlice;if(!slice||slice.d!==d||slice.key!==selectionKey){const filterInputs={positive:$('positive').value,negative:$('negative').value};const major=$('majorClass').value,cluster=$('cluster').value,sex=$('sex').value,sample=$('sample').value;let ids=[];for(let i=0;i<d.cells.length;i++){const c=d.cells[i];if((!major||populationClass(c,d)===major)&&(!cluster||annotationSelection(c,d)===cluster)&&(!sex||String(c.sex)===sex)&&(!sample||String(c.sample)===sample))ids.push(i)}const by=new Map();for(const [field,positive] of [['positive',true],['negative',false]]){for(const symbol of [...new Set(filterInputs[field].split(',').map(x=>x.trim()).filter(Boolean))]){const gene=resolve(symbol);if(!gene)throw Error('Filter gene not found: '+symbol);const vec=await values(gene);if(seq!==epoch)return;ids=ids.filter(i=>(vec[i]>0)===positive)}}if(seq!==epoch)return;if(selectionKey!==umapSelectionSignature()){subsetUMAP.begin(data,umapSelectionSignature());return}for(const i of ids){const g=getAnnotationGroup(d.cells[i],d);if(!by.has(g))by.set(g,[]);by.get(g).push(i)}const groups=orderedAnnotationGroups([...by.keys()]);slice={d,key:selectionKey,ids,by,groups};lastSlice=slice;datasetSlices.set(d,slice)}if(seq!==epoch)return;if(selectionKey!==umapSelectionSignature()){subsetUMAP.begin(data,umapSelectionSignature());return}const {ids,by,groups}=slice;if(typeof progress==='function'){await progress(85,'Preparing plots',false);if(seq!==epoch)return}subsetUMAP.sync(d,ids,selectionKey);if($('selectionSummary'))$('selectionSummary').innerHTML='<strong>'+ids.length.toLocaleString()+' / '+d.cells.length.toLocaleString()+'</strong> '+profileUnit(d)+' selected · '+(100*ids.length/d.cells.length).toFixed(1)+'%';if(compositionActive()){if(typeof progress==='function'){await progress(92,'Drawing composition');if(seq!==epoch)return}out.replaceChildren();out.className='composition-output';status.textContent=ids.length.toLocaleString()+' '+profileUnit(d)+' · cell composition';renderComposition(d,ids);return}if(!ids.length)throw Error('No '+profileUnit(d)+' selected');if(tab==='Spatial'){out.replaceChildren();out.className='';await spatialRows(d,ids,$('gene').value,seq);if(seq===epoch)status.textContent=ids.length.toLocaleString()+' '+profileUnit(d)+' · spatial'+(spatialParts(d).some(p=>p.id===axolotlId)?' · axolotl candidate, not validated VP':'');return}if(tab==='Find markers'){out.innerHTML='';await findGenes(d,ids,seq);return}if(tab==='Cross-species'&&$('panel').value){out.replaceChildren();status.textContent=(d.displayLabel||d.species)+' · '+ids.length.toLocaleString()+' '+profileUnit(d)+' · marker panel';status.title=d.units;await crossPanelSummaries(d,ids,seq);return}const g=resolve($('gene').value);let v,genes,vs,overlayGenes,overlayVectors,comparisons,comparisonVectors;if(tab==='Dot plot'){genes=[...new Set($('multi').value.split(',').map(x=>x.trim()).filter(Boolean).map(resolve))];if(!genes.length)throw Error('No candidate genes available. Choose a different panel or enter gene symbols.');if(genes.includes(undefined))throw Error('One or more panel genes not found; check gene symbols.');if(genes.length>50)throw Error('Maximum 50 genes');vs=await Promise.all(genes.map(values))}else if(tab==='UMAP'){if(!g)throw Error('Primary gene not found');const extra=$('overlayGenes').value.split(',').map(x=>x.trim()).filter(Boolean).map(x=>{const gene=resolve(x);if(!gene)throw Error('Overlay gene not found: '+x);return gene});overlayGenes=[...new Set([g,...extra])];if(overlayGenes.length>3)throw Error('UMAP supports up to three genes');overlayVectors=await Promise.all(overlayGenes.map(values));v=overlayVectors[0]}else{v=await values(g);if(tab==='Co-expression'){comparisons=[...new Set($('second').value.split(',').map(x=>x.trim()).filter(Boolean).map(x=>{const found=resolve(x);if(!found)throw Error('Comparison gene not found: '+x);return found}))].filter(x=>x!==g);if(!comparisons.length)throw Error('Enter at least one different comparison gene');if(comparisons.length>12)throw Error('Choose up to 12 comparison genes');comparisonVectors=await Promise.all(comparisons.map(values))}}if(seq!==epoch)return;if(typeof progress==='function'){await progress(92,'Drawing plots');if(seq!==epoch)return}out.innerHTML='';status.textContent=(d.displayLabel||d.species)+' · '+ids.length.toLocaleString()+' '+profileUnit(d)+' · '+d.genes.length.toLocaleString()+' genes';status.title=d.units;status.setAttribute('aria-description',d.units);if(tab==='UMAP'){out.className='plots';const colors=d.species==='harmonized'?compareClusterColors(d).colors:singleClusterColors(d);if(d.species==='harmonized'){combinedUMAP(d,ids,g,v,colors,overlayGenes,overlayVectors)}else{out.className='plots single-aligned-umaps aligned-umaps';const toolbar=document.createElement('div');toolbar.className='shared-expression-toolbar';toolbar.setAttribute('aria-label','Expression colors');out.append(toolbar);scatter(canvas(useSharedClasses()?'Shared cell classes':'Cell clusters',subsetUMAP.description(d)),ids,i=>subsetUMAP.x(d,i),i=>subsetUMAP.y(d,i),i=>colors.get(getAnnotationGroup(d.cells[i],d)));let lo=Infinity,hi=-Infinity;for(const i of ids){lo=Math.min(lo,v[i]);hi=Math.max(hi,v[i])}expressionPlot(canvas(overlayGenes.length>1?overlayGenes.join(' + ')+' · Detection':g+' · Expression',subsetUMAP.description(d)+' · '+d.units+(overlayGenes.length>1?' · Detected combinations':' · Range 0–'+hi.toPrecision(3))),d,ids,overlayGenes,overlayVectors,0,hi,expressionRange(hi),{host:toolbar,ids,rendered:false,detectionHost:out.appendChild(Object.assign(document.createElement('div'),{className:'single-expression-key'}))});}out.insertAdjacentHTML('beforeend','<div class="legend cell-class-key">'+groups.map(g=>'<span><i class="swatch" style="background:'+colors.get(g)+'"></i>'+esc(g)+'</span>').join('')+'</div>')}else{out.className='';if(tab==='Dot plot'){dotPlot(groups,by,genes,vs)}else if(tab==='Spatial'){spatialPlot(out,d,ids,g,v)}else if(tab==='Violin'){violinPlot(g,ids,groups,by,v)}else if(tab==='Co-expression'){coexpressionPlots(d,ids,groups,by,g,v,comparisons,comparisonVectors)}else if(tab==='Cross-species'){await sampleSummaries(d,ids,g,v)}else{table(groups.map(group=>annotationSummary({group,gene:g,...summarize(by.get(group),v)})))}}}catch(e){if(seq===epoch){out.innerHTML='';status.removeAttribute('title');status.removeAttribute('aria-description');status.textContent=e.name==='TimeoutError'?'Expression request timed out.':e.message;const retry=document.createElement('button');retry.textContent='Retry';retry.onclick=render;status.append(' ',retry)}}}
 for(const name of ['UMAP','Spatial','Dot plot','Violin','Co-expression','Cross-species','Find markers','Data']){const b=document.createElement('button');b.textContent=name;if(name==='Spatial')b.hidden=true;b.classList.toggle('active',name===tab);b.onclick=()=>{tab=name;for(const x of $('tabs').children)x.classList.toggle('active',x===b);render()};$('tabs').append(b)}let speciesNames=[...sourceSpecies];const activeDatasets=new Set(['mouse']);const speciesSlider=$('speciesSlider');
 const tileLabels=sampleComparisonLabels;
 // Selector uses the same ordering as comparisons.
