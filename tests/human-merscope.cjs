@@ -56,6 +56,23 @@ const {engines}=require('./browser-engines.cjs');
   await page.getByRole('button',{name:'UMAP',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('.compare-tile[data-species="hmba_human_merscope"][data-row="expression"]')?.textContent.includes('Not measured'));
   assert.equal(await page.locator('.compare-tile[data-species="mouse"][data-row="expression"] canvas').count(),1);
+  // A partially measured overlay should render the measured gene, not hide the dataset.
+  await page.locator('#gene').fill('DRD1');await page.locator('#overlayGenes').fill('GAD2');await page.locator('#overlayGenes').press('Tab');
+  await page.waitForFunction(()=>document.querySelector('.compare-tile[data-species="hmba_human_merscope"][data-row="expression"] canvas')&&document.querySelector('.compare-tile[data-species="hmba_human_merscope"][data-row="expression"] .umap-missing')?.textContent.toUpperCase().includes('GAD2'));
+  assert.equal(await page.locator('.compare-tile[data-species="mouse"][data-row="expression"] canvas').count(),1);
+  assert.match(await page.locator('.compare-tile[data-species="hmba_human_merscope"][data-row="expression"] h3').innerText(),/DRD1/i);
+  // Single targeted dataset: unavailable overlays cannot prevent rendering.
+  const single=new URL('http://127.0.0.1:8000/');
+  single.hash=new URLSearchParams({view:'1',studies:'human-merscope',datasets:d.dataset_id,tab:'UMAP',gene:'DRD1',overlayGenes:'DRD2'}).toString();
+  await page.goto(single.href);await page.reload();
+  await page.waitForFunction(()=>document.querySelectorAll('#output canvas').length===2&&document.querySelector('.umap-missing')?.textContent.includes('DRD2'),{},{timeout:120000});
+  assert.match(await page.locator('#status').innerText(),/Not measured.*DRD2/i);
+  await page.locator('#gene').fill('DRD2');await page.locator('#overlayGenes').fill('');await page.locator('#overlayGenes').press('Tab');
+  await page.waitForFunction(()=>document.querySelectorAll('#output canvas').length===1&&document.querySelector('#output .empty-plot')?.textContent.includes('DRD2'));
+  // Restore the mixed view and the original comparison gene for the other plot tests.
+  mixed.hash=new URLSearchParams({view:'1',studies:'yang,human-merscope',datasets:'mouse,hmba_human_merscope',tab:'UMAP',gene:'GAD2'}).toString();
+  await page.goto(mixed.href);await page.reload();
+  await page.waitForFunction(()=>document.querySelector('.compare-tile[data-species="hmba_human_merscope"][data-row="expression"]')?.textContent.includes('Not measured'),{},{timeout:120000});
   await page.getByRole('button',{name:'Violin',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('.compact-violin')&&document.querySelector('#output table'));
   assert.match(await page.locator('#output table').innerText(),/Not measured/);

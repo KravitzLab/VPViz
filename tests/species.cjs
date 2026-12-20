@@ -22,11 +22,11 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
    assert.equal(await merfish.getAttribute('aria-pressed'),'false');
    // The additional sources are discovered asynchronously. Wait for visible tiles
    // before checking rendered icon sizes (hidden descendants have no box).
-   for(const id of ['mouse','allen_mouse_merfish','zhang_mouse_merfish','ottenheimer_mouse','ottenheimer_rat']){
+   for(const id of ['mouse','allen_mouse_merfish','zhang_mouse_merfish']){
     const icon=page.locator('button[data-species="'+id+'"] .species-icon');
     await icon.waitFor({state:'visible',timeout:60000});
     const height=await icon.evaluate(e=>e.getBoundingClientRect().height);
-    assert(Math.abs(height-(id==='ottenheimer_rat'?20:14))<0.1,id+' icon height: '+height);
+    assert(Math.abs(height-14)<0.1,id+' icon height: '+height);
    }
    assert.deepEqual(await page.evaluate(()=>[...activeDatasets]),['mouse','macaque','baboon']);
    await page.evaluate(()=>{window.__speedBaseline=data;window.__speedSlice=lastSlice});

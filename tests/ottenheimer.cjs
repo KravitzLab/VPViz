@@ -239,6 +239,9 @@ async function checkAvailable(browser, origin, engineName) {
     assert(await page.locator('#datasetStudy').isHidden());
     assert(await page.locator('button[data-species="mouse"]').isVisible());
     assert(await page.locator('button[data-species="ottenheimer_mouse"]').isVisible());
+    // The Ottenheimer fixture makes both study tiles available, unlike the production proxy.
+    const heights=await page.evaluate(()=>['mouse','ottenheimer_mouse','ottenheimer_rat'].map(id=>document.querySelector('button[data-species="'+id+'"] .species-icon').getBoundingClientRect().height));
+    assert(Math.abs(heights[0]-heights[1])<0.1&&Math.abs(heights[1]-0.7*heights[2])<0.1,'Mouse icons should be equal and smaller than rat: '+heights);
     await selectMouseStudy(page, 'ottenheimer_mouse');
     await checkExpression(page, 'ottenheimer_mouse');
     assert(await page.locator('#datasetWarningButton').isVisible());
