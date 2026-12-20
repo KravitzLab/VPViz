@@ -277,7 +277,7 @@ let crossMode='expression';
 const compositionOptions={denominator:'all',cellClass:'neurons'};
 const compositionActive=()=>tab==='Cross-species'&&crossMode==='composition';
 const compositionNeurons=new Set(['gaba','glut','chol','gaba_glut','other_transmitter','immature']);
-const crossViewOptions={scope:'genome',population:'whole',custom:'Insr,Glp1r,Drd2',assay:'all',metric:'detection',minSpecies:'4',floor:'0',cutoff:'0.7',direction:'positive',top:'10'};
+const crossViewOptions={scope:'genome',population:'whole',normalization:'background',depth:'1000',custom:'Insr,Glp1r,Drd2',assay:'seq',metric:'detection',minSpecies:'4',floor:'0',cutoff:'0.7',direction:'positive',top:'10'};
 function restoreSlice(d,state){
  const skipped=[],local=localSliceFilters.get(sliceDatasetKey(d))||{};
  function select(id,value,label){const el=$(id);if(value&&Array.from(el.options).some(o=>o.value===value))el.value=value;else{el.value='';if(value)skipped.push(label)}}

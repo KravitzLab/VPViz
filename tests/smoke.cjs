@@ -348,6 +348,15 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
     return {rows:rows.map(r=>[r.gene,r.r]),complete,split,whole,slice,panelKeys};
    });
    assert.deepEqual(genomeScoring,{rows:[['UP',1],['DOWN',-1]],complete:2,split:true,whole:[[0,1,2],[0,1,2]],slice:[[0]],panelKeys:['insr','glp1r']});
+   const normalizationCheck=await page.evaluate(()=>{
+    const E=VPVizEvolution,sources=['mouse','rat','marmoset','human'].map(species=>({id:species,species,lookup:new Map([['a',0],['b',1],['missing',-1]])}));
+    const summaries=[10,10,20,40].map(v=>({n:100,det:[v,2*v,0],sum:[v,2*v,0],complete:true}));
+    const keys=E.commonBackground(sources),factors=E.backgroundFactors(sources,summaries,keys,'detection');
+    return {keys,factors,raw:E.scoreGenes(sources,summaries,keys,'detection',4,0).length,adjusted:E.scoreGenes(sources,summaries,keys,'detection',4,0,factors).length,rare:E.rarefiedDetection(2,4,2),zero:E.rarefiedDetection(0,4,2),full:E.rarefiedDetection(1,4,4)};
+   });
+   assert.deepEqual(normalizationCheck.keys,['a','b']);assert.deepEqual(normalizationCheck.factors,[15,15,30,60]);assert.equal(normalizationCheck.raw,2);assert.equal(normalizationCheck.adjusted,0);assert(Math.abs(normalizationCheck.rare-5/6)<1e-12);assert.equal(normalizationCheck.zero,0);assert.equal(normalizationCheck.full,1);
+   assert.equal(await page.locator('#cross-normalization').inputValue(),'background');
+   assert.deepEqual(await page.locator('#cross-normalization option').evaluateAll(es=>es.map(e=>e.value)),['background','observed','depth']);
    assert.deepEqual(comparison.rows.map(r=>r.id),['mouse']);
    assert(await page.locator('#umapGeneControls #gene').isVisible());
    assert(await page.locator('#umapGeneControls #panel').isVisible());

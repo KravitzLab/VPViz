@@ -35,6 +35,7 @@ function populationSources(sources,population){
  return population==='slice'?sources.filter(s=>s.selected.length):sources.map(s=>s.selected.length===s.source.cells.length?s:{...s,selected:Array.from({length:s.source.cells.length},(_,i)=>i)});
 }
 function geneKeys(scope,custom,sources){
+ if(scope==='shared')return commonBackground(sources);
  return scope==='genome'?[...new Set(sources.flatMap(s=>[...s.lookup].filter(([,i])=>i>=0).map(([g])=>g)))]:[...new Set((scope==='custom'?custom:scope.slice(7)).split(/[\s,;]+/).map(g=>g.trim().toLowerCase()).filter(Boolean))];
 }
 function fullClusters(s){
@@ -54,7 +55,7 @@ async function pooledSummary(s){
   const bytes=await response.arrayBuffer();
   const p=JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text()),n=s.source.genes.length;
   if(p.version!==1||p.dataset_id!==s.id||!s.source.sourceManifestSHA256||p.source_sha256!==s.source.sourceManifestSHA256||p.n!==s.source.cells.length||!Array.isArray(p.detected)||!Array.isArray(p.sum_log1p_cp10k)||p.detected.length!==n||p.sum_log1p_cp10k.length!==n||p.detected.some(x=>!Number.isInteger(x)||x<0||x>p.n)||p.sum_log1p_cp10k.some(x=>!Number.isFinite(x)||x<0))throw Error('Precomputed summary does not match '+sampleComparisonLabels[s.id]);
-  return {det:Float64Array.from(p.detected),sum:Float64Array.from(p.sum_log1p_cp10k),n:p.n,discoverySHA:p.discovery_sha256};
+  return {det:Float64Array.from(p.detected),sum:Float64Array.from(p.sum_log1p_cp10k),n:p.n,discoverySHA:p.discovery_sha256,complete:true};
  })();
  pooledCache.set(key,task);task.catch(()=>pooledCache.delete(key));return task;
 }
@@ -78,7 +79,7 @@ async function genomeSummary(s,progress,current){
   for(const p of payloads)for(let j=0;j<n;j++){det[j]+=p.detected[j];sum[j]+=p.sum_log1p_cp10k[j]}
   progress(Math.min(i+batch.length,needed.length),needed.length);
  }
- const result={det,sum,n:s.selected.length};
+ const result={det,sum,n:s.selected.length,complete:true};
  if(cache.size>=4)cache.delete(cache.keys().next().value);cache.set(key,result);
  return result;
 }
@@ -91,14 +92,58 @@ async function customSummary(s,genes,progress,current){
  }
  return {det,sum,n:s.selected.length};
 }
-function scoreGenes(sources,summaries,keys,metric,minSpecies,floor){
+// Reference is the identical set of unambiguous measured symbols in every
+// included assay. It is independent of the searched gene panel/cutoff.
+function commonBackground(sources){
+ if(!sources.length)return [];
+ return [...sources[0].lookup].filter(([g,i])=>i>=0&&sources.every(s=>(s.lookup.get(g)??-1)>=0)).map(([g])=>g);
+}
+function backgroundFactors(sources,summaries,keys,metric){
+ return sources.map((s,i)=>{
+  const p=summaries[i];
+  if(!p.complete||!p.n||!keys.length)throw Error('Complete summaries required for the shared background.');
+  const baseline=mean(keys.map(g=>{const j=s.lookup.get(g);return metric==='mean'?p.sum[j]/p.n:100*p.det[j]/p.n}));
+  if(!(baseline>0))throw Error('No detectable shared background in '+sampleComparisonLabels[s.id]);
+  return baseline;
+ });
+}
+// Exact expected detection after sampling a fixed number of observed
+// molecules without replacement. No RNG, no upsampling.
+function rarefiedDetection(count,total,depth){
+ if(!Number.isInteger(count)||!Number.isInteger(total)||!Number.isInteger(depth)||count<0||count>total||depth<1||depth>total)throw Error('Invalid molecule counts for depth matching.');
+ if(!count)return 0;if(count>total-depth)return 1;
+ let log=0;
+ if(count<depth){for(let i=0;i<count;i++)log+=Math.log1p(-depth/(total-i))}
+ else{for(let i=0;i<depth;i++)log+=Math.log1p(-count/(total-i))}
+ return -Math.expm1(log);
+}
+function depthSelection(s,depth){
+ return {...s,originalN:s.selected.length,selected:s.selected.filter(i=>Number.isInteger(s.source.totals?.[i])&&s.source.totals[i]>=depth)};
+}
+async function depthSummaries(s,genes,depth,progress,current){
+ const n=s.source.genes.length,det=new Float64Array(n),rawDet=new Float64Array(n),sum=new Float64Array(n),available=genes.map(g=>s.lookup.get(g)).filter(i=>i>=0);
+ for(let start=0;start<available.length;start+=6){
+  if(!current())throw Error('Scan cancelled');
+  await Promise.all(available.slice(start,start+6).map(async i=>{
+   const values=await decodeGene(s.source,i,s.id);
+   for(const k of s.selected){
+    const total=s.source.totals[k],x=Math.expm1(values[k])*total/10000,count=Math.round(x);
+    if(!Number.isFinite(x)||Math.abs(x-count)>1e-5||count<0||count>total)throw Error('Cannot recover integer molecule counts from '+sampleComparisonLabels[s.id]);
+    if(count){rawDet[i]++;det[i]+=rarefiedDetection(count,total,depth)}
+   }
+  }));progress(Math.min(start+6,available.length),available.length);
+ }
+ return {adjusted:{det,sum,n:s.selected.length},observed:{det:rawDet,sum,n:s.selected.length}};
+}
+function scoreGenes(sources,summaries,keys,metric,minSpecies,floor,factors=null,floorSummaries=summaries){
  const rows=[];
  for(const key of keys){
   const values=[];
   for(let i=0;i<sources.length;i++){
    const s=sources[i],idx=s.lookup.get(key),p=summaries[i];
    if(idx==null||idx<0||!p.n)continue;
-   values.push({id:s.id,species:s.species,value:metric==='mean'?p.sum[idx]/p.n:100*p.det[idx]/p.n,detPct:100*p.det[idx]/p.n});
+   const val=metric==='mean'?p.sum[idx]/p.n:100*p.det[idx]/p.n;
+   values.push({id:s.id,species:s.species,value:val/(factors?factors[i]:1),detPct:100*floorSummaries[i].det[idx]/floorSummaries[i].n});
   }
   if(!values.length||Math.max(...values.map(v=>v.detPct))<floor)continue;
   const row=combine(values,minSpecies);if(row)rows.push({gene:key.toUpperCase(),...row});
@@ -109,11 +154,11 @@ function canvas(parent,w,h,description){
  const c=document.createElement('canvas');c.width=w;c.height=h;c.setAttribute('role','img');c.setAttribute('aria-label',description);parent.append(c);
  const ctx=c.getContext('2d');ctx.fillStyle=getComputedStyle(document.body).color;ctx.strokeStyle=ctx.fillStyle;ctx.font='13px sans-serif';return {c,ctx,fg:ctx.fillStyle};
 }
-function drawHistogram(parent,rows,cut,direction){
+function drawHistogram(parent,rows,cut,direction,maxCount=0){
  parent.replaceChildren();
  const bins=histogram(rows),{c,ctx,fg}=canvas(parent,720,210,'Histogram of Pearson correlations for '+rows.length+' genes, from -1 to 1.');
  c.dataset.histogram=JSON.stringify(bins);
- const l=55,r=700,t=22,b=164,max=Math.max(1,...bins),x=v=>l+(v+1)*(r-l)/2,y=v=>b-v*(b-t)/max;
+ const l=55,r=700,t=22,b=164,max=Math.max(1,maxCount,...bins),x=v=>l+(v+1)*(r-l)/2,y=v=>b-v*(b-t)/max;
  for(let i=0;i<bins.length;i++){
   const mid=-1+(i+.5)*2/bins.length,pass=direction==='negative'?mid<=-cut:direction==='both'?Math.abs(mid)>=cut:mid>=cut;
   ctx.fillStyle=pass?'#a99af2':'#73808e';ctx.fillRect(x(-1+i*2/bins.length)+1,y(bins[i]),(r-l)/bins.length-1,b-y(bins[i]));
@@ -124,8 +169,8 @@ function drawHistogram(parent,rows,cut,direction){
  ctx.save();ctx.translate(13,(t+b)/2);ctx.rotate(-Math.PI/2);ctx.textAlign='center';ctx.fillText('Genes',0,0);ctx.restore();
  ctx.strokeStyle='#a99af2';ctx.setLineDash([4,3]);for(const v of direction==='both'?[-cut,cut]:[direction==='negative'?-cut:cut]){ctx.beginPath();ctx.moveTo(x(v),t);ctx.lineTo(x(v),b);ctx.stroke()}ctx.setLineDash([]);
 }
-function scatter(parent,row,metric){
- const unit=metric==='mean'?'Mean log1p(CP10K)':'Detected profiles (%)';
+function scatter(parent,row,metric,normalization='observed'){
+ const unit=normalization==='background'?'Fold of shared gene mean':normalization==='depth'?'Expected detected profiles (%)':metric==='mean'?'Mean log1p(CP10K)':'Detected profiles (%)';
  const {c,ctx,fg}=canvas(parent,720,280,row.gene+' · '+unit+' by species rank; Pearson R '+row.r.toFixed(3));
  c.dataset.points=JSON.stringify(row.points);
  const l=64,r=688,t=20,b=222,lim=Math.max(0.001,...row.values.map(v=>v.value))*1.12,x=v=>l+35+(v-1)*(r-l-70)/3,y=v=>b-v*(b-t)/lim;
@@ -158,6 +203,23 @@ function geneAnnotation(gene,target){
   if(hit.entrezgene)link.href='https://www.ncbi.nlm.nih.gov/gene/'+encodeURIComponent(hit.entrezgene);
  });
 }
+function renderQC(host,sources,summaries,shared,factors,metric,normalization,target){
+ host.replaceChildren();host.hidden=false;
+ const title=document.createElement('summary');title.textContent='Dataset QC & shared background';host.append(title);
+ const note=document.createElement('p');note.textContent=shared.length.toLocaleString()+' common unambiguous measured symbols (not verified orthologs). Background uses their arithmetic mean, independent of the gene panel. Targeted assays can give a biased reference set; use Sequencing only for transcriptome-wide interpretation. Total molecules are assay-specific; they are not absolute cellular RNA.'+(normalization==='depth'?' QC describes profiles retained at '+target+' molecules or more.':'');host.append(note);
+ const wrap=document.createElement('div');wrap.style.overflowX='auto';const table=document.createElement('table');wrap.append(table);host.append(wrap);
+ const head=table.createTHead().insertRow();for(const text of ['Dataset','Profiles used','Median molecules','Genes/profile (mean)','Shared detection (%)',...(factors?['Background mean']:[])]){const th=document.createElement('th');th.textContent=text;head.append(th)}
+ const body=table.createTBody();
+ for(let i=0;i<sources.length;i++){
+  const s=sources[i],p=summaries[i],totals=s.selected.map(k=>s.source.totals?.[k]).filter(x=>Number.isFinite(x)).sort((a,b)=>a-b),mid=Math.floor(totals.length/2),median=totals.length?(totals.length%2?totals[mid]:(totals[mid-1]+totals[mid])/2):null;
+  const detected=p.complete&&p.n?p.det.reduce((a,b)=>a+b,0)/p.n:null;
+  const common=p.complete&&p.n&&shared.length?100*mean(shared.map(g=>p.det[s.lookup.get(g)]/p.n)):null;
+  const values=[sampleComparisonLabels[s.id],p.n.toLocaleString()+(s.originalN!=null?' / '+s.originalN.toLocaleString():''),median==null?'—':median.toLocaleString(undefined,{maximumFractionDigits:1}),detected==null?'—':detected.toFixed(1),common==null?'—':common.toFixed(2),...(factors?[factors[i].toPrecision(4)]:[])];
+  const tr=body.insertRow();for(const v of values)tr.insertCell().textContent=v;
+ }
+ if(summaries.some(p=>!p.complete)){const p=document.createElement('p');p.textContent='— Full gene-detection QC is unavailable for partial gene scans; use a whole-dataset all-gene or background-adjusted scan.';host.append(p)}
+ if(shared.length){const b=document.createElement('button');b.textContent='Download shared background symbols';b.onclick=()=>{const url=URL.createObjectURL(new Blob([shared.map(g=>g.toUpperCase()).join('\n')],{type:'text/plain'})),a=document.createElement('a');a.href=url;a.download='VPViz-shared-background.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};host.append(b)}
+}
 function render(panel,d,ids,seq,options){
  const section=document.createElement('details');section.className='cross-discovery evolution-discovery';section.open=true;panel.after(section);
  const heading=document.createElement('summary');heading.textContent='Evolutionary expression trends';section.append(heading);
@@ -165,7 +227,7 @@ function render(panel,d,ids,seq,options){
  const controls=document.createElement('div');controls.className='cross-discovery-controls';section.append(controls);
  const add=(label,id,el)=>{const box=document.createElement('label');box.textContent=label;el.id=id;box.append(el);controls.append(box);return el};
  const sel=(label,id,items,value)=>{const el=add(label,id,document.createElement('select'));el.append(...items.map(([name,v])=>new Option(name,v)));el.value=items.some(i=>i[1]===value)?value:items[0][1];return el};
- const scope=sel('Genes','cross-scope',[['All measured genes','genome'],['Custom genes','custom']],options.scope);
+ const scope=sel('Genes','cross-scope',[['All measured genes','genome'],['Shared measured genes only','shared'],['Custom genes','custom']],options.scope);
  const presets=document.createElement('optgroup');presets.label='Gene panels';
  for(const o of document.getElementById('panel').options)if(o.value)presets.append(new Option(o.textContent,'preset:'+o.value));
  scope.append(presets);if([...scope.options].some(o=>o.value===options.scope))scope.value=options.scope;
@@ -173,6 +235,8 @@ function render(panel,d,ids,seq,options){
  const custom=add('Gene symbols','cross-custom',document.createElement('input'));custom.value=options.custom;custom.placeholder='INSR, GLP1R, DRD2';
  const assay=sel('Assays','cross-assay',[['All selected assays','all'],['Sequencing only','seq']],options.assay);
  const metric=sel('Expression','cross-metric',[['Detection (% profiles)','detection'],['Mean log1p(CP10K)','mean']],options.metric);
+ const norm=sel('Normalization','cross-normalization',[['Background-adjusted','background'],['Observed expression','observed'],['Depth-matched detection','depth']],options.normalization);
+ const depth=add('Molecules per profile','cross-depth',document.createElement('input'));depth.type='number';depth.min='100';depth.max='10000';depth.step='100';depth.value=options.depth||'1000';
  const min=sel('Minimum species','cross-minSpecies',[['4 species','4'],['5 species','5'],['6 species','6'],['3 species','3']],options.minSpecies);
  const floor=add('Min. detection in any dataset (%)','cross-floor',document.createElement('input'));floor.type='number';floor.min='0';floor.max='100';floor.step='.1';floor.value=options.floor;
  const run=document.createElement('button');run.id='evolution-run';run.textContent='Scan genes';controls.append(run);
@@ -180,6 +244,7 @@ function render(panel,d,ids,seq,options){
  const statusBox=document.createElement('div');statusBox.className='evolution-status';section.append(statusBox);
  const progress=document.createElement('p');progress.id='evolution-progress';progress.setAttribute('role','status');progress.setAttribute('aria-live','polite');statusBox.append(progress);
  const meter=document.createElement('progress');meter.max=1;meter.hidden=true;statusBox.append(meter);
+ const qc=document.createElement('details');qc.className='evolution-method';qc.hidden=true;section.append(qc);
  const results=document.createElement('div');results.className='evolution-results';section.append(results);
  const details=document.createElement('details');details.className='evolution-method';const summary=document.createElement('summary');summary.textContent='Methods & limitations';details.append(summary);const method=document.createElement('p');details.append(method);section.append(details);
  const allSources=crossSelectedDatasets(d).map(id=>sourceSelection(d,ids,id)),wholeSources=populationSources(allSources,'whole'),sliceSources=populationSources(allSources,'slice');
@@ -188,51 +253,65 @@ function render(panel,d,ids,seq,options){
  const whole=selected=>selected.every(s=>s.selected.length===s.source.cells.length);
  function sync(){
   custom.parentElement.hidden=scope.value!=='custom';
-  if(metric.value==='mean'){assay.value='seq';assay.disabled=true}else assay.disabled=false;
-  for(const [key,el] of Object.entries({scope,population,custom,assay,metric,minSpecies:min,floor}))options[key]=el.value;
+  if(norm.value==='depth'){metric.value='detection';metric.disabled=true}else metric.disabled=false;
+  depth.parentElement.hidden=norm.value!=='depth';
+  if(metric.value==='mean'||norm.value==='depth'){assay.value='seq';assay.disabled=true}else assay.disabled=false;
+  for(const [key,el] of Object.entries({scope,population,custom,assay,metric,normalization:norm,depth,minSpecies:min,floor}))options[key]=el.value;
   const selected=sources(),species=[...new Set(selected.map(s=>s.species))],enough=species.length>=Number(min.value)&&new Set(species.map(s=>order[s])).size>=3;
   let blocked='';
-  if(enough&&population.value==='slice'&&scope.value==='genome'&&!whole(selected)){
-   try{selected.forEach(fullClusters)}catch(err){blocked=err.message}
+  if(enough&&population.value==='slice'&&(['genome','shared'].includes(scope.value)||norm.value==='background')&&!whole(selected)&&norm.value!=='depth'){
+   try{selected.forEach(fullClusters)}catch(err){blocked=norm.value==='background'?'Background adjustment requires complete original clusters. Use Whole selected datasets or Observed / Depth-matched expression for a partial slice.':err.message}
   }
+  if(norm.value==='depth'&&['genome','shared'].includes(scope.value))blocked='Depth matching requires a gene panel or Custom genes; genome-wide counts are not precomputed.';
+  if(norm.value==='background'&&enough&&commonBackground(selected).length<30)blocked='Fewer than 30 shared gene symbols. Use sequencing only, fewer datasets, or Observed expression.';
   run.disabled=busy||!enough||!!blocked;cancel.hidden=!busy;
-  run.textContent=whole(selected)?'Refresh histogram':'Scan genes';
-  method.textContent='Order: rodents = 1, marmoset = 2, macaque/baboon = 3, human = 4. Pooled profiles within dataset; equal dataset weight within species. Unmeasured/ambiguous symbols excluded, never zero. At least 3 order levels and the chosen species minimum required. Whole selected datasets ignores all cell filters, including sample, sex and gene detection. Current cell slice respects them. All-gene slice scans require complete original clusters; panels and custom genes support partial clusters. Assay, study, anatomy and cell composition may confound trends; no significance or phylogenetic inference.';
+  run.textContent=whole(selected)&&norm.value!=='depth'?'Refresh histogram':'Scan genes';
+  method.textContent='Order: rodents = 1, marmoset = 2, macaque/baboon = 3, human = 4. Pooled profiles within dataset; equal dataset weight within species. Unmeasured/ambiguous symbols excluded, never zero. At least 3 order levels and the chosen species minimum required. Whole selected datasets ignores all cell filters, including sample, sex and gene detection. Current cell slice respects them. All-gene and background-adjusted slice scans require complete original clusters. Observed and depth-matched panels/custom genes support partial clusters. Background adjustment divides by the mean over the same unambiguous measured symbols in every selected dataset (not verified orthologs or absolute RNA). Depth matching uses exact expected detection after sampling the chosen molecule count without replacement; profiles below that count are excluded. The observed comparison uses the same retained profiles. Neither approach removes all study, assay or cell-composition effects. Assay, study, anatomy and cell composition may confound trends; no significance or phylogenetic inference.';
   if(!enough&&!busy)progress.textContent='Select more species spanning at least 3 order levels ('+species.length+' species selected).';
   if(blocked&&!busy)progress.textContent=blocked;
   return enough&&!blocked;
  }
  function reset(){
-  generation++;busy=false;clearTimeout(autoTimer);meter.hidden=true;progress.textContent='';results.replaceChildren();
-  if(sync()&&scope.value!=='custom'&&whole(sources()))autoTimer=setTimeout(()=>scan(true),100);
+  generation++;busy=false;clearTimeout(autoTimer);meter.hidden=true;progress.textContent='';results.replaceChildren();qc.replaceChildren();qc.hidden=true;
+  if(sync()&&scope.value!=='custom'&&whole(sources())&&norm.value!=='depth')autoTimer=setTimeout(()=>scan(true),100);
   else if(!run.disabled)progress.textContent='Ready · '+sources().length+' datasets · '+(population.value==='whole'?'Whole selected datasets (cell filters ignored)':'Current cell slice')+'. Select '+run.textContent+'.';
  }
- for(const el of [scope,population,assay,metric,min,floor])el.onchange=reset;custom.oninput=()=>{options.custom=custom.value;if(scope.value==='custom')reset()};
+ for(const el of [scope,population,assay,metric,norm,depth,min,floor])el.onchange=reset;custom.oninput=()=>{options.custom=custom.value;if(scope.value==='custom')reset()};
  cancel.onclick=()=>{generation++;clearTimeout(autoTimer);busy=false;meter.hidden=true;sync();progress.textContent='Scan cancelled. Select '+run.textContent+' to try again.'};
  async function scan(automatic=false){
   if(!section.isConnected||seq!==epoch||!sync()||busy)return;
   clearTimeout(autoTimer);
-  const token=++generation;busy=true;sync();results.replaceChildren();const current=()=>token===generation&&seq===epoch&&section.isConnected;
-  const selected=sources(),minSpecies=Number(min.value),measurement=metric.value,threshold=Math.max(0,Math.min(100,Number(floor.value)||0)),fast=whole(selected),scopeValue=scope.value,populationLabel=population.value==='whole'?'Whole selected datasets (cell filters ignored)':'Current cell slice';floor.value=threshold;options.floor=String(threshold);
+  const token=++generation;busy=true;sync();results.replaceChildren();qc.replaceChildren();qc.hidden=true;const current=()=>token===generation&&seq===epoch&&section.isConnected;
+  let selected=sources();const normalization=norm.value,target=Math.max(100,Math.min(10000,Math.round(Number(depth.value)||1000))),minSpecies=Number(min.value),measurement=metric.value,threshold=Math.max(0,Math.min(100,Number(floor.value)||0)),fast=whole(selected)&&normalization!=='depth',scopeValue=scope.value,populationLabel=population.value==='whole'?'Whole selected datasets (cell filters ignored)':'Current cell slice';floor.value=threshold;options.floor=String(threshold);depth.value=target;options.depth=String(target);
   run.textContent='Loading…';progress.textContent=fast?'Loading precomputed summaries · '+populationLabel+' · 0 / '+selected.length+' datasets':'Preparing scan · '+populationLabel+' · '+selected.length+' datasets';meter.hidden=false;meter.value=0;meter.max=selected.length;
   // Give the status and progress meter time to paint before allocating arrays.
   await new Promise(resolve=>setTimeout(resolve,0));
   try{
+   if(normalization==='depth'){
+    selected=selected.map(s=>depthSelection(s,target));
+    if(selected.some(s=>!s.selected.length))throw Error('No profiles meet the depth in '+selected.filter(s=>!s.selected.length).map(s=>sampleComparisonLabels[s.id]).join(', ')+'. Lower the target or deselect those datasets.');
+   }
    const keys=geneKeys(scopeValue,custom.value,selected);
    if(!keys.length||scopeValue==='custom'&&keys.length>300)throw Error('Enter 1–300 custom genes.');
    if(!current())return;
-   const summaries=[];
-   if(fast){
+   const summaries=[],observedSummaries=[];
+   const needsAll=['genome','shared'].includes(scopeValue)||normalization==='background';
+   if(normalization==='depth'){
+    for(let i=0;i<selected.length;i++){
+     const s=selected[i],update=(a,b)=>{if(current()){meter.value=i+(b?a/b:0);progress.textContent='Depth matching · '+sampleComparisonLabels[s.id]+' · '+a+' / '+b+' genes'}};
+     const pair=await depthSummaries(s,keys,target,update,current);if(!current())return;summaries.push(pair.adjusted);observedSummaries.push(pair.observed);meter.value=i+1;
+    }
+   }else if(fast){
     let done=0;
     for(let i=0;i<selected.length;i+=4){
      const batch=selected.slice(i,i+4);
      const loaded=await Promise.all(batch.map(async s=>{
       let p;
       try{p=await pooledSummary(s)}catch(err){
-       if(!current()||(automatic&&scopeValue==='genome'))throw err;
+       if(!current()||(automatic&&needsAll))throw err;
        progress.textContent='Precomputed summary unavailable · downloading original clusters for '+sampleComparisonLabels[s.id];
        const update=(a,b)=>{if(current())progress.textContent='Fallback · '+sampleComparisonLabels[s.id]+' · '+a+' / '+b+' summaries'};
-       p=await (scopeValue==='genome'?genomeSummary(s,update,current):customSummary(s,keys,update,current));
+       p=await (needsAll?genomeSummary(s,update,current):customSummary(s,keys,update,current));
       }
       if(current()){meter.value=++done;progress.textContent='Loading summaries · '+done+' / '+selected.length+' datasets.'}
       return p;
@@ -240,27 +319,39 @@ function render(panel,d,ids,seq,options){
      if(!current())return;summaries.push(...loaded);
     }
    }else{
-    if(scope.value==='genome')selected.forEach(fullClusters);
+    if(needsAll)selected.forEach(fullClusters);
     for(let i=0;i<selected.length;i++){
      const s=selected[i],update=(done,total)=>{if(current()){meter.value=i+(total?done/total:0);progress.textContent='Dataset '+(i+1)+' / '+selected.length+' · '+sampleComparisonLabels[s.id]+' · '+done+' / '+total+' summaries'}};
-     update(0,0);summaries.push(await (scope.value==='genome'?genomeSummary(s,update,current):customSummary(s,keys,update,current)));
+     update(0,0);summaries.push(await (needsAll?genomeSummary(s,update,current):customSummary(s,keys,update,current)));
      if(!current())return;meter.value=i+1;
     }
    }
    progress.textContent='Calculating Pearson R for '+keys.length.toLocaleString()+' genes…';meter.removeAttribute('value');
    await new Promise(resolve=>setTimeout(resolve,0));if(!current())return;
-   const rows=scoreGenes(selected,summaries,keys,measurement,minSpecies,threshold);
+   const raw=normalization==='depth'?observedSummaries:summaries;
+   const shared=commonBackground(selected),factors=normalization==='background'?backgroundFactors(selected,summaries,shared,measurement):null;
+   const observed=scoreGenes(selected,raw,keys,measurement,minSpecies,threshold);
+   const rows=normalization==='observed'?observed:scoreGenes(selected,summaries,keys,measurement,minSpecies,threshold,factors,raw);
+   renderQC(qc,selected,raw,shared,factors,measurement,normalization,target);
    if(!current())return;
    progress.textContent=rows.length.toLocaleString()+' genes with defined R · '+selected.length+' datasets · '+new Set(selected.map(s=>s.species)).size+' species'+' · '+populationLabel;
-   showResults(results,rows,measurement,options);
+   showResults(results,rows,measurement,options,{normalization,observed:normalization==='observed'?null:observed,backgroundCount:shared.length,depth:target});
   }catch(e){if(current())progress.textContent=(e.message||'Scan failed')+(automatic?' · Select Refresh histogram to retry (original summaries may be slower).':'')}finally{if(current()){busy=false;meter.hidden=true;sync()}}
  }
  run.onclick=()=>scan(false);reset();
 }
-function showResults(root,rows,metric,options){
- const population=options.population==='slice'?'current_slice':'whole_datasets';
- root.replaceChildren();if(!rows.length){root.textContent='No genes with defined correlations for these settings.';return}
+function showResults(root,rows,metric,options,comparison={}){
+ const population=options.population==='slice'?'current_slice':'whole_datasets',normalization=comparison.normalization||'observed';
+ root.replaceChildren();
+ const observedRows=comparison.observed,observedByGene=new Map((observedRows||[]).map(r=>[r.gene,r]));
+ let rawHist=null;
+ if(observedRows){
+  const heading=document.createElement('h3');heading.textContent='Observed expression · '+observedRows.length.toLocaleString()+' genes';root.append(heading);
+  rawHist=document.createElement('div');rawHist.className='evolution-hist';root.append(rawHist);
+ }
+ const heading=document.createElement('h3');heading.textContent=(normalization==='background'?'Background-adjusted · '+comparison.backgroundCount.toLocaleString()+' shared symbols':normalization==='depth'?'Depth-matched · '+comparison.depth.toLocaleString()+' molecules/profile':'Observed expression')+' · '+rows.length.toLocaleString()+' genes';root.append(heading);
  const hist=document.createElement('div');hist.className='evolution-hist';root.append(hist);
+ if(!rows.length){if(rawHist){const maxCount=Math.max(1,...histogram(observedRows));drawHistogram(rawHist,observedRows,Number(options.cutoff)||0,options.direction,maxCount);drawHistogram(hist,rows,Number(options.cutoff)||0,options.direction,maxCount);}const p=document.createElement('p');p.textContent='No genes with defined correlations for these settings.';root.append(p);return;}
  const controls=document.createElement('div');controls.className='cross-discovery-controls';root.append(controls);
  const label=document.createElement('label');label.textContent='R cutoff';const cut=document.createElement('input');cut.id='cross-cutoff';cut.type='range';cut.min='0';cut.max='1';cut.step='.025';cut.value=Math.max(0,Math.min(1,Number(options.cutoff)||0));const value=document.createElement('strong');label.append(cut,value);controls.append(label);
  const dir=document.createElement('select');dir.id='cross-direction';dir.append(new Option('Positive','positive'),new Option('Negative','negative'),new Option('Both directions','both'));dir.value=['positive','negative','both'].includes(options.direction)?options.direction:'positive';const dl=document.createElement('label');dl.textContent='Direction';dl.append(dir);controls.append(dl);
@@ -275,14 +366,15 @@ function showResults(root,rows,metric,options){
  let page=0,chosen=null,hits=[];
  function showGene(row,lookup=false){
   chosen=row?.gene||null;detail.replaceChildren();if(!row)return;
-  const h=document.createElement('h3');h.textContent=row.gene+' · R = '+row.r.toFixed(3);detail.append(h);scatter(detail,row,metric);
+  const h=document.createElement('h3');h.textContent=row.gene+' · R = '+row.r.toFixed(3)+(observedByGene.has(row.gene)?' (observed '+observedByGene.get(row.gene).r.toFixed(3)+')':'');detail.append(h);scatter(detail,row,metric,normalization);
+  if(observedByGene.has(row.gene)){const rawTitle=document.createElement('p');rawTitle.textContent='Observed expression';detail.append(rawTitle);scatter(detail,observedByGene.get(row.gene),metric,'observed');}
   const info=document.createElement('p');info.textContent='● Dataset values · ◆ Species means (used for R). '+row.points.map(p=>cap(p.species)+': '+p.y.toPrecision(3)).join(' · ');detail.append(info);
   const b=document.createElement('button');b.textContent='Gene function (MyGene.info)';b.title='Look up this gene symbol using the external MyGene.info service.';const annotation=document.createElement('div');detail.append(b,annotation);b.onclick=()=>geneAnnotation(row.gene,annotation);if(lookup)geneAnnotation(row.gene,annotation);
  }
  function paintList(){
   const query=search.value.trim().toUpperCase(),matching=hits.filter(r=>r.gene.includes(query)),size=Number(length.value),pages=Math.max(1,Math.ceil(matching.length/size));page=Math.min(page,pages-1);
-  list.replaceChildren();const table=document.createElement('table'),head=table.createTHead().insertRow();for(const text of ['Gene','R','Species']){const th=document.createElement('th');th.textContent=text;head.append(th)}
-  const body=table.createTBody();for(const row of matching.slice(page*size,(page+1)*size)){const tr=body.insertRow(),td=tr.insertCell(),b=document.createElement('button');b.textContent=row.gene;b.onclick=()=>{showGene(row);detail.scrollIntoView({block:'nearest',behavior:'smooth'})};td.append(b);tr.insertCell().textContent=row.r.toFixed(3);tr.insertCell().textContent=row.points.length}
+  list.replaceChildren();const table=document.createElement('table'),head=table.createTHead().insertRow();for(const text of ['Gene','R',...(observedRows?['Observed R']:[]),'Species']){const th=document.createElement('th');th.textContent=text;head.append(th)}
+  const body=table.createTBody();for(const row of matching.slice(page*size,(page+1)*size)){const tr=body.insertRow(),td=tr.insertCell(),b=document.createElement('button');b.textContent=row.gene;b.onclick=()=>{showGene(row);detail.scrollIntoView({block:'nearest',behavior:'smooth'})};td.append(b);tr.insertCell().textContent=row.r.toFixed(3);if(observedRows)tr.insertCell().textContent=observedByGene.get(row.gene)?.r.toFixed(3)??'—';tr.insertCell().textContent=row.points.length}
   list.append(table);pageLabel.textContent=(page+1)+' / '+pages;previous.disabled=page===0;next.disabled=page+1>=pages;
   if(!matching.some(r=>r.gene===chosen))showGene(matching[0]);
  }
@@ -291,17 +383,17 @@ function showResults(root,rows,metric,options){
   hits=rows.filter(r=>dir.value==='negative'?r.r<=-threshold:dir.value==='both'?Math.abs(r.r)>=threshold:r.r>=threshold);
   if(dir.value==='negative')hits.sort((a,b)=>a.r-b.r);if(dir.value==='both')hits.sort((a,b)=>Math.abs(b.r)-Math.abs(a.r));
   count.textContent=hits.length.toLocaleString()+' / '+rows.length.toLocaleString()+' genes pass';
-  drawHistogram(hist,rows,threshold,dir.value);page=0;paintList();
+  const maxCount=Math.max(1,...histogram(rows),...(observedRows?histogram(observedRows):[]));if(rawHist)drawHistogram(rawHist,observedRows,threshold,dir.value,maxCount);drawHistogram(hist,rows,threshold,dir.value,maxCount);page=0;paintList();
  }
  length.onchange=()=>{options.top=length.value;page=0;paintList()};previous.onclick=()=>{page--;paintList()};next.onclick=()=>{page++;paintList()};search.oninput=()=>{page=0;paintList()};cut.oninput=refresh;dir.onchange=refresh;
  download.onclick=()=>{
   const q=x=>'"'+String(x??'').replace(/"/g,'""')+'"';
-  const header=['gene','pearson_r','n_species','metric','population',...Object.keys(order),...Object.keys(datasetSources).map(id=>'dataset:'+id)];
-  const csv=[header,...hits.map(r=>{const species=Object.fromEntries(r.points.map(p=>[p.species,p.y])),datasets=Object.fromEntries(r.values.map(v=>[v.id,v.value]));return [r.gene,r.r,r.points.length,metric,population,...Object.keys(order).map(x=>species[x]),...Object.keys(datasetSources).map(x=>datasets[x])]})].map(r=>r.map(q).join(',')).join('\n');
+  const header=['gene','pearson_r','n_species','metric','population','normalization','reference_symbols','depth_molecules','observed_r',...Object.keys(order),...Object.keys(datasetSources).map(id=>'dataset:'+id)];
+  const csv=[header,...hits.map(r=>{const species=Object.fromEntries(r.points.map(p=>[p.species,p.y])),datasets=Object.fromEntries(r.values.map(v=>[v.id,v.value]));return [r.gene,r.r,r.points.length,metric,population,normalization,normalization==='background'?comparison.backgroundCount:'',normalization==='depth'?comparison.depth:'',observedByGene.get(r.gene)?.r??(normalization==='observed'?r.r:''),...Object.keys(order).map(x=>species[x]),...Object.keys(datasetSources).map(x=>datasets[x])]})].map(r=>r.map(q).join(',')).join('\n');
   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download='VPViz-evolutionary-trends.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  };
  refresh();
 }
-const api={order,pearson,combine,histogram,scoreGenes,fullClusters,populationSources,geneKeys,pooledSummary,render,showResults};
+const api={order,pearson,combine,histogram,scoreGenes,fullClusters,populationSources,geneKeys,pooledSummary,commonBackground,backgroundFactors,rarefiedDetection,depthSelection,render,showResults};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.VPVizEvolution=api;
 })(typeof globalThis==='object'?globalThis:this);
