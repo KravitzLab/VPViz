@@ -33,6 +33,35 @@ const {engines}=require('./browser-engines.cjs');
   assert.equal(await page.evaluate(()=>data.genes.length),299);
   assert.equal(await page.evaluate(async g=>Array.from(await values(g)).filter(x=>x>0).length,g),positive[g]);
   assert.equal(await page.evaluate(()=>profileUnit(data)),'cells');
+  // Mouse measures both DRD1 and GAD2; human MERSCOPE measures only DRD1.
+  const mixed=new URL('http://127.0.0.1:8000/');
+  mixed.hash=new URLSearchParams({view:'1',studies:'yang,human-merscope',datasets:'mouse,hmba_human_merscope',tab:'Co-expression',gene:'DRD1',second:'GAD2'}).toString();
+  await page.goto(mixed.href);await page.reload();
+  await page.waitForFunction(()=>document.querySelector('.coexpression-score')?.dataset.total==='38130',{},{timeout:120000});
+  assert.match(await page.locator('.coexpression-card').innerText(),/Not measured in Human/);
+  const compare=await page.evaluate(async()=>{
+   const a=await plotValues(resolvePlot('DRD1')),b=await plotValues(resolvePlot('GAD2')),p=data.parts.find(p=>p.id==='mouse'),h=data.parts.find(p=>p.id==='hmba_human_merscope');
+   return {shared:resolve('GAD2')??null,eligible:measuredIndices([...Array(data.cells.length).keys()],[a,b]).length,missing:b.subarray(h.offset,h.offset+h.d.cells.length).every(Number.isNaN),both:[...b.subarray(p.offset,p.offset+p.d.cells.length)].filter((v,i)=>v>0&&a[i+p.offset]>0).length};
+  });
+  assert.equal(compare.shared,null);assert.equal(compare.eligible,38130);assert(compare.missing);
+  assert.equal(Number(await page.locator('.coexpression-score').getAttribute('data-both')),compare.both);
+  await page.locator('#gene').fill('GAD2');await page.locator('#second').fill('DRD1');await page.locator('#second').press('Tab');
+  await page.waitForFunction(()=>document.querySelector('.coexpression-card h3')?.textContent.toLowerCase()==='gad2 × drd1');
+  assert.equal(await page.locator('.coexpression-score').getAttribute('data-total'),'38130');
+  await page.getByRole('button',{name:'UMAP',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('.compare-tile[data-species="hmba_human_merscope"][data-row="expression"]')?.textContent.includes('Not measured'));
+  assert.equal(await page.locator('.compare-tile[data-species="mouse"][data-row="expression"] canvas').count(),1);
+  await page.getByRole('button',{name:'Violin',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('.compact-violin')&&document.querySelector('#output table'));
+  assert.match(await page.locator('#output table').innerText(),/Not measured/);
+  await page.getByRole('button',{name:'Dot plot',exact:true}).click();
+  await page.locator('#multi').fill('DRD1,GAD2');await page.locator('#multi').press('Tab');
+  await page.waitForFunction(()=>document.querySelector('#output table')?.textContent.includes('Not measured'));
+  await page.getByRole('button',{name:'Cross-species',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('canvas[data-sample-comparison]')?.dataset.sampleComparison.includes('Not measured'));
+  const sampleRows=await page.locator('canvas[data-sample-comparison]').evaluate(c=>JSON.parse(c.dataset.sampleComparison));
+  assert.equal(sampleRows.find(r=>r.id==='hmba_human_merscope').reason,'Not measured');
+  assert(sampleRows.find(r=>r.id==='mouse').samples.length);
   assert.deepEqual(errors,[]);
   console.log(engine.name()+': Human MERSCOPE exact counts, spatial sections and dataset selection passed');
  }finally{await browser.close()}

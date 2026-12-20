@@ -30,7 +30,7 @@ assert.deepEqual(Array.from(totals),d.totals);assert.equal(positive.DRD1,1823);a
    await page.getByRole('button',{name:'Data',exact:true}).click();
    await page.waitForFunction(()=>document.querySelector('#output tbody tr'));
    await page.locator('#gene').fill('PENK');await page.locator('#gene').press('Tab');
-   await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Gene not found'));
+   await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Gene not measured in any selected dataset'));
    await page.locator('#gene').fill('DRD1');await page.locator('#gene').press('Tab');
    await page.getByRole('button',{name:'Cross-species',exact:true}).click();
    await page.locator('#panel').selectOption({label:'Feeding-related receptors'});

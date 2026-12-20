@@ -12,3 +12,5 @@ Pick a gene and one or more genes to compare with it.
 Cell mixture, dropout, ambient RNA and doublets can affect overlap. Co-detection does not prove protein expression, regulation or molecular interaction.
 
 [Compare associations across species](cross.md)
+
+Each gene pair uses only selected profiles from datasets measuring both genes. A targeted assay that does not measure one gene is labeled **Not measured** and excluded from the scatter, co-detection percentage, expected overlap and conditional percentages. Missing measurement is not equivalent to zero detection. If no selected profiles measure both genes the result is unavailable. Other gene pairs can have different denominators.
