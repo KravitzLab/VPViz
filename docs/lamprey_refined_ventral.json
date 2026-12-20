@@ -1,0 +1,510 @@
+{
+  "coordinate_tolerance": 1e-07,
+  "matched_portal_rows": 68403,
+  "unmatched_or_ambiguous": 3399,
+  "matched_detailed_classes": {
+    "Ependymal": 537,
+    "Glia": 7777,
+    "Meningeal": 17,
+    "Neuronal": 58459,
+    "Vascular": 1613
+  },
+  "windows": {
+    "6.5_low_ventral": {
+      "bounds_xyz_half_open": [
+        [
+          4.1797105407714845,
+          5.3224163970947265
+        ],
+        [
+          6.25,
+          6.75
+        ],
+        [
+          1.0,
+          3.1999999999999997
+        ]
+      ],
+      "all_profiles": 763,
+      "detailed_classes": {
+        "Ependymal": 15,
+        "Glia": 120,
+        "Meningeal": 8,
+        "Neuronal": 620
+      },
+      "source_regions": {
+        "cerebral": 755,
+        "meninges": 8
+      },
+      "portal_matched_neurons": 544,
+      "display_detected": {
+        "GAD1": 170,
+        "SLC32A1": 14,
+        "SLC17A6": 245,
+        "SOX6": 2,
+        "ISL1": 1,
+        "LHX8": 0,
+        "MEIS2": 97,
+        "DRD2": 23,
+        "ADORA2A": 2,
+        "FOXP1": 24
+      },
+      "GAD1_or_SLC32A1": 178,
+      "GABA_and_SOX6": 0,
+      "GABA_and_LHX8": 0,
+      "GABA_and_ISL1": 1,
+      "GABA_and_ISL1_and_MEIS2": 0
+    },
+    "6.5_low_dorsal": {
+      "bounds_xyz_half_open": [
+        [
+          6.389106437683106,
+          7.531812294006348
+        ],
+        [
+          6.25,
+          6.75
+        ],
+        [
+          1.0,
+          3.1999999999999997
+        ]
+      ],
+      "all_profiles": 823,
+      "detailed_classes": {
+        "Ependymal": 76,
+        "Glia": 99,
+        "Meningeal": 2,
+        "Neuronal": 646
+      },
+      "source_regions": {
+        "cerebral": 790,
+        "ependyma": 31,
+        "meninges": 2
+      },
+      "portal_matched_neurons": 579,
+      "display_detected": {
+        "GAD1": 108,
+        "SLC32A1": 6,
+        "SLC17A6": 309,
+        "SOX6": 1,
+        "ISL1": 3,
+        "LHX8": 0,
+        "MEIS2": 146,
+        "DRD2": 36,
+        "ADORA2A": 2,
+        "FOXP1": 56
+      },
+      "GAD1_or_SLC32A1": 111,
+      "GABA_and_SOX6": 0,
+      "GABA_and_LHX8": 0,
+      "GABA_and_ISL1": 0,
+      "GABA_and_ISL1_and_MEIS2": 0
+    },
+    "6.5_high_ventral": {
+      "bounds_xyz_half_open": [
+        [
+          3.122954864501953,
+          4.473451293945312
+        ],
+        [
+          6.25,
+          6.75
+        ],
+        [
+          6.8,
+          8.600999999999999
+        ]
+      ],
+      "all_profiles": 1158,
+      "detailed_classes": {
+        "Ependymal": 150,
+        "Glia": 170,
+        "Meningeal": 2,
+        "Neuronal": 836
+      },
+      "source_regions": {
+        "cerebral": 1104,
+        "ependyma": 52,
+        "meninges": 2
+      },
+      "portal_matched_neurons": 741,
+      "display_detected": {
+        "GAD1": 161,
+        "SLC32A1": 15,
+        "SLC17A6": 339,
+        "SOX6": 5,
+        "ISL1": 3,
+        "LHX8": 0,
+        "MEIS2": 211,
+        "DRD2": 28,
+        "ADORA2A": 3,
+        "FOXP1": 33
+      },
+      "GAD1_or_SLC32A1": 169,
+      "GABA_and_SOX6": 1,
+      "GABA_and_LHX8": 0,
+      "GABA_and_ISL1": 2,
+      "GABA_and_ISL1_and_MEIS2": 1
+    },
+    "6.5_high_dorsal": {
+      "bounds_xyz_half_open": [
+        [
+          5.242475006103517,
+          6.592971435546875
+        ],
+        [
+          6.25,
+          6.75
+        ],
+        [
+          6.8,
+          8.600999999999999
+        ]
+      ],
+      "all_profiles": 840,
+      "detailed_classes": {
+        "Ependymal": 27,
+        "Glia": 101,
+        "Meningeal": 27,
+        "Neuronal": 681,
+        "Vascular": 4
+      },
+      "source_regions": {
+        "cerebral": 807,
+        "ependyma": 6,
+        "meninges": 27
+      },
+      "portal_matched_neurons": 581,
+      "display_detected": {
+        "GAD1": 122,
+        "SLC32A1": 22,
+        "SLC17A6": 296,
+        "SOX6": 4,
+        "ISL1": 1,
+        "LHX8": 1,
+        "MEIS2": 107,
+        "DRD2": 29,
+        "ADORA2A": 3,
+        "FOXP1": 33
+      },
+      "GAD1_or_SLC32A1": 136,
+      "GABA_and_SOX6": 3,
+      "GABA_and_LHX8": 1,
+      "GABA_and_ISL1": 0,
+      "GABA_and_ISL1_and_MEIS2": 0
+    },
+    "7.0_low_ventral": {
+      "bounds_xyz_half_open": [
+        [
+          4.299544189453125,
+          5.786944236755371
+        ],
+        [
+          6.75,
+          7.25
+        ],
+        [
+          1.0,
+          3.1999999999999997
+        ]
+      ],
+      "all_profiles": 967,
+      "detailed_classes": {
+        "Ependymal": 78,
+        "Glia": 190,
+        "Meningeal": 5,
+        "Neuronal": 694
+      },
+      "source_regions": {
+        "cerebral": 955,
+        "ependyma": 7,
+        "meninges": 5
+      },
+      "portal_matched_neurons": 618,
+      "display_detected": {
+        "GAD1": 116,
+        "SLC32A1": 3,
+        "SLC17A6": 273,
+        "SOX6": 5,
+        "ISL1": 0,
+        "LHX8": 0,
+        "MEIS2": 130,
+        "DRD2": 27,
+        "ADORA2A": 5,
+        "FOXP1": 17
+      },
+      "GAD1_or_SLC32A1": 118,
+      "GABA_and_SOX6": 2,
+      "GABA_and_LHX8": 0,
+      "GABA_and_ISL1": 0,
+      "GABA_and_ISL1_and_MEIS2": 0
+    },
+    "7.0_low_dorsal": {
+      "bounds_xyz_half_open": [
+        [
+          6.31991658782959,
+          7.807316635131836
+        ],
+        [
+          6.75,
+          7.25
+        ],
+        [
+          1.0,
+          3.1999999999999997
+        ]
+      ],
+      "all_profiles": 928,
+      "detailed_classes": {
+        "Ependymal": 133,
+        "Glia": 151,
+        "Meningeal": 20,
+        "Neuronal": 624
+      },
+      "source_regions": {
+        "cerebral": 894,
+        "ependyma": 14,
+        "meninges": 20
+      },
+      "portal_matched_neurons": 572,
+      "display_detected": {
+        "GAD1": 94,
+        "SLC32A1": 3,
+        "SLC17A6": 321,
+        "SOX6": 1,
+        "ISL1": 3,
+        "LHX8": 0,
+        "MEIS2": 163,
+        "DRD2": 27,
+        "ADORA2A": 2,
+        "FOXP1": 56
+      },
+      "GAD1_or_SLC32A1": 97,
+      "GABA_and_SOX6": 0,
+      "GABA_and_LHX8": 0,
+      "GABA_and_ISL1": 0,
+      "GABA_and_ISL1_and_MEIS2": 0
+    },
+    "7.0_high_ventral": {
+      "bounds_xyz_half_open": [
+        [
+          3.2946232299804685,
+          4.706212020874024
+        ],
+        [
+          6.75,
+          7.25
+        ],
+        [
+          6.8,
+          8.600999999999999
+        ]
+      ],
+      "all_profiles": 987,
+      "detailed_classes": {
+        "Ependymal": 53,
+        "Glia": 239,
+        "Meningeal": 6,
+        "Neuronal": 689
+      },
+      "source_regions": {
+        "cerebral": 962,
+        "ependyma": 19,
+        "meninges": 6
+      },
+      "portal_matched_neurons": 607,
+      "display_detected": {
+        "GAD1": 128,
+        "SLC32A1": 10,
+        "SLC17A6": 258,
+        "SOX6": 1,
+        "ISL1": 3,
+        "LHX8": 0,
+        "MEIS2": 124,
+        "DRD2": 23,
+        "ADORA2A": 3,
+        "FOXP1": 24
+      },
+      "GAD1_or_SLC32A1": 134,
+      "GABA_and_SOX6": 1,
+      "GABA_and_LHX8": 0,
+      "GABA_and_ISL1": 0,
+      "GABA_and_ISL1_and_MEIS2": 0
+    },
+    "7.0_high_dorsal": {
+      "bounds_xyz_half_open": [
+        [
+          5.348823776245117,
+          6.760412567138673
+        ],
+        [
+          6.75,
+          7.25
+        ],
+        [
+          6.8,
+          8.600999999999999
+        ]
+      ],
+      "all_profiles": 605,
+      "detailed_classes": {
+        "Ependymal": 13,
+        "Glia": 128,
+        "Meningeal": 70,
+        "Neuronal": 394
+      },
+      "source_regions": {
+        "cerebral": 530,
+        "meninges": 70,
+        "primordium_hippocampi": 5
+      },
+      "portal_matched_neurons": 354,
+      "display_detected": {
+        "GAD1": 70,
+        "SLC32A1": 6,
+        "SLC17A6": 180,
+        "SOX6": 4,
+        "ISL1": 0,
+        "LHX8": 0,
+        "MEIS2": 68,
+        "DRD2": 17,
+        "ADORA2A": 3,
+        "FOXP1": 17
+      },
+      "GAD1_or_SLC32A1": 73,
+      "GABA_and_SOX6": 1,
+      "GABA_and_LHX8": 0,
+      "GABA_and_ISL1": 0,
+      "GABA_and_ISL1_and_MEIS2": 0
+    }
+  },
+  "groups": {
+    "ventral": {
+      "all_profiles": 3875,
+      "detailed_classes": {
+        "Ependymal": 296,
+        "Glia": 719,
+        "Meningeal": 21,
+        "Neuronal": 2839
+      },
+      "source_regions": {
+        "cerebral": 3776,
+        "ependyma": 78,
+        "meninges": 21
+      },
+      "portal_matched_neurons": 2510,
+      "display_detected": {
+        "GAD1": 575,
+        "SLC32A1": 42,
+        "SLC17A6": 1115,
+        "SOX6": 13,
+        "ISL1": 7,
+        "LHX8": 0,
+        "MEIS2": 562,
+        "DRD2": 101,
+        "ADORA2A": 13,
+        "FOXP1": 98
+      },
+      "GAD1_or_SLC32A1": 599,
+      "GABA_and_SOX6": 4,
+      "GABA_and_LHX8": 0,
+      "GABA_and_ISL1": 3,
+      "GABA_and_ISL1_and_MEIS2": 1
+    },
+    "dorsal": {
+      "all_profiles": 3196,
+      "detailed_classes": {
+        "Ependymal": 249,
+        "Glia": 479,
+        "Meningeal": 119,
+        "Neuronal": 2345,
+        "Vascular": 4
+      },
+      "source_regions": {
+        "cerebral": 3021,
+        "ependyma": 51,
+        "meninges": 119,
+        "primordium_hippocampi": 5
+      },
+      "portal_matched_neurons": 2086,
+      "display_detected": {
+        "GAD1": 394,
+        "SLC32A1": 37,
+        "SLC17A6": 1106,
+        "SOX6": 10,
+        "ISL1": 7,
+        "LHX8": 1,
+        "MEIS2": 484,
+        "DRD2": 109,
+        "ADORA2A": 10,
+        "FOXP1": 162
+      },
+      "GAD1_or_SLC32A1": 417,
+      "GABA_and_SOX6": 4,
+      "GABA_and_LHX8": 1,
+      "GABA_and_ISL1": 0,
+      "GABA_and_ISL1_and_MEIS2": 0
+    },
+    "striatum": {
+      "all_profiles": 5324,
+      "detailed_classes": {
+        "Glia": 366,
+        "Neuronal": 4940,
+        "Vascular": 18
+      },
+      "source_regions": {
+        "Striatum": 5324
+      },
+      "portal_matched_neurons": 4424,
+      "display_detected": {
+        "GAD1": 3067,
+        "SLC32A1": 122,
+        "SLC17A6": 1054,
+        "SOX6": 40,
+        "ISL1": 14,
+        "LHX8": 0,
+        "MEIS2": 318,
+        "DRD2": 515,
+        "ADORA2A": 22,
+        "FOXP1": 83
+      },
+      "GAD1_or_SLC32A1": 3087,
+      "GABA_and_SOX6": 35,
+      "GABA_and_LHX8": 0,
+      "GABA_and_ISL1": 12,
+      "GABA_and_ISL1_and_MEIS2": 1
+    },
+    "cerebral": {
+      "all_profiles": 31099,
+      "detailed_classes": {
+        "Ependymal": 1336,
+        "Glia": 3474,
+        "Meningeal": 21,
+        "Neuronal": 26199,
+        "Vascular": 69
+      },
+      "source_regions": {
+        "cerebral": 31099
+      },
+      "portal_matched_neurons": 22167,
+      "display_detected": {
+        "GAD1": 6382,
+        "SLC32A1": 705,
+        "SLC17A6": 10705,
+        "SOX6": 88,
+        "ISL1": 56,
+        "LHX8": 1,
+        "MEIS2": 4073,
+        "DRD2": 1052,
+        "ADORA2A": 89,
+        "FOXP1": 1200
+      },
+      "GAD1_or_SLC32A1": 6656,
+      "GABA_and_SOX6": 39,
+      "GABA_and_LHX8": 1,
+      "GABA_and_ISL1": 10,
+      "GABA_and_ISL1_and_MEIS2": 2
+    }
+  }
+}
