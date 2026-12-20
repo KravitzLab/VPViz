@@ -464,6 +464,22 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    assert.match(await page.locator('#evolution-test .evolution-gene-detail h3').innerText(),/DOWN/);
    await annotation.getByText(/DOWN function.*Synthetic human reference summary for DOWN/).waitFor();assert.deepEqual(annotationRequests,['UP','DOWN']);
    await page.evaluate(()=>document.querySelector('#evolution-test').remove());await page.unroute(annotationRoute);
+   // The pathway library is a locally bundled, losslessly compressed Reactome snapshot.
+   assert.equal(await page.evaluate(async()=>{const r=await fetch('pathways/Reactome-v99.gmt.gz');return VPVizPathways.parseGMT(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text()).length}),2888);
+   await page.evaluate(()=>{
+    const fake=document.createElement('div');fake.id='pathway-test';document.querySelector('#output').append(fake);
+    const rows=Array.from({length:30},(_,i)=>{const species=['mouse','rat','macaque','human'],values=species.map((sp,j)=>({id:sp,species:sp,value:(i<15?j:3-j)+Math.sin(i+j)*.2}));return {gene:'G'+i,...VPVizEvolution.combine(values,4,'brainMass')}});
+    const make=(name,id,genes)=>({name,id,genes,source:'Reactome v99'});
+    VPVizPathways.render(fake,rows,rows,[],r=>fake.dataset.chosen=r.gene,{species:['mouse','rat','macaque','human'],sourceSets:[make('Up pathway','R-HSA-1',rows.slice(0,15).map(r=>r.gene)),make('Down pathway','R-HSA-2',rows.slice(15).map(r=>r.gene))]});
+   });
+   await page.locator('#pathway-test [data-pathway="R-HSA-1"] button').waitFor();
+   await page.locator('#pathway-test #pathway-direction').selectOption('up');
+   assert.equal(await page.locator('#pathway-test [data-pathway]').count(),1);
+   await page.locator('#pathway-test [data-pathway="R-HSA-1"] button').click();
+   assert.match(await page.locator('#pathway-test .evolution-pathway-detail').innerText(),/15 genes measured in every displayed species/);
+   const driver=page.locator('#pathway-test .evolution-pathway-detail button').first();const driverGene=await driver.innerText();await driver.click();assert.equal(await page.locator('#pathway-test').getAttribute('data-chosen'),driverGene);
+   await page.locator('#pathway-test #pathway-search').fill('no such pathway');assert.equal(await page.locator('#pathway-test [data-pathway]').count(),0);
+   await page.evaluate(()=>document.querySelector('#pathway-test').remove());
    const shareDiscovery=await page.evaluate(()=>new URL(buildShareURL()).hash);assert.equal(new URLSearchParams(shareDiscovery.slice(1)).get('cross-scope'),'genome');assert.equal(new URLSearchParams(shareDiscovery.slice(1)).get('cross-xAxis'),'brainMass');
    // Deselect the extra tile and verify the plot and discovery both revert to one dataset.
    await page.locator('button[data-species="macaque"]').click({modifiers:['Control']});

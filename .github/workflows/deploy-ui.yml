@@ -2,7 +2,7 @@ name: Deploy lightweight VPViz interface
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/deploy-ui.yml', 'app.js', 'index.html', 'assets/**', 'docs/guide/**', 'tests/**', 'tools/remote_data.py', 'tools/classify_cosmetic.py', 'tools/prepare_marmoset_xenium.py', 'tools/prepare_human_merscope.py', 'tools/prepare_macaque_merscope.py', 'tools/prepare_mouse_merfish.py', 'tools/prepare_zhang_merfish.py', 'tools/prepare_discovery.py', 'tools/build_evolution_summaries.py']
+    paths: ['.github/workflows/deploy-ui.yml', 'app.js', 'index.html', 'assets/**', 'pathways/**', 'docs/guide/**', 'tests/**', 'tools/remote_data.py', 'tools/classify_cosmetic.py', 'tools/prepare_marmoset_xenium.py', 'tools/prepare_human_merscope.py', 'tools/prepare_macaque_merscope.py', 'tools/prepare_mouse_merfish.py', 'tools/prepare_zhang_merfish.py', 'tools/prepare_discovery.py', 'tools/build_evolution_summaries.py']
 permissions:
   contents: read
   actions: read
@@ -64,6 +64,12 @@ jobs:
           grep -q "app-$script_hash.js" site/index.html
           du -sb site
           test "$(du -sb site | cut -f1)" -lt 1000000
+          node --check assets/pathways.js
+          node tests/pathways.cjs
+          mkdir -p site/pathways
+          cp pathways/Reactome-v99.gmt.gz pathways/README.md site/pathways/
+          test "$(du -sb site/pathways | cut -f1)" -lt 500000
+          test "$(sha256sum site/pathways/Reactome-v99.gmt.gz | cut -d' ' -f1)" = f7a1abc4456297c1659cdc76fbe7c174f694038a6a8329204bafb7d92d469d71
       - name: Restore VP-only Xenium dataset
         id: xenium-cache
         uses: actions/cache@v4
