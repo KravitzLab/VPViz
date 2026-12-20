@@ -20,7 +20,11 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
    await page.waitForFunction(()=>data?.parts?.length===3&&document.querySelectorAll('#output canvas').length===6,{},{timeout:60000});
    const merfish=page.locator('button[data-species="allen_mouse_merfish"]');
    assert.equal(await merfish.getAttribute('aria-pressed'),'false');
-   assert.equal(await merfish.locator('.species-icon').evaluate(e=>e.getBoundingClientRect().height),20);
+   // All mouse studies use the same smaller silhouette; rat stays larger.
+   assert.equal(await merfish.locator('.species-icon').evaluate(e=>e.getBoundingClientRect().height),14);
+   assert.equal(await page.locator('button[data-species="mouse"] .species-icon').evaluate(e=>e.getBoundingClientRect().height),14);
+   for(const id of ['mouse','allen_mouse_merfish','zhang_mouse_merfish','ottenheimer_mouse'])assert.equal(await page.locator('button[data-species="'+id+'"] .species-icon').evaluate(e=>getComputedStyle(e).transform),'matrix(0.7, 0, 0, 0.7, 0, 0)');
+   assert.equal(await page.locator('button[data-species="ottenheimer_rat"] .species-icon').evaluate(e=>getComputedStyle(e).transform),'none');
    assert.deepEqual(await page.evaluate(()=>[...activeDatasets]),['mouse','macaque','baboon']);
    await page.evaluate(()=>{window.__speedBaseline=data;window.__speedSlice=lastSlice});
    const coldStart=Date.now();await merfish.click({modifiers:['Control']});
