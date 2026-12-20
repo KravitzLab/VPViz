@@ -107,13 +107,13 @@ function applyPanel(){
  if(tab==='Cross-species'){
   const sources=data.parts?data.parts.map(p=>p.d):[data];
   const covered=requested.filter(g=>sources.some(d=>geneIndex(d).folded.has(g.toLowerCase()))).length;
-  box.textContent=requested.length+' genes · '+covered+' measured in at least one dataset' ;
+  box.textContent=covered+'/'+requested.length+' measured';box.title=requested.length+' genes · '+covered+' measured in at least one dataset';
   return;
  }
  const found=[...new Set(requested.map(g=>resolvePlot(g)).filter(Boolean))],missing=requested.filter(g=>!resolvePlot(g));
  const picker=$('violinPanelGene');picker.replaceChildren(...found.map(g=>new Option(g,g)));if(found.includes($('gene').value))picker.value=$('gene').value;else if(tab==='Violin'&&found.length){$('gene').value=found[0];picker.value=found[0]}
  $('multi').value=found.join(',');
- if(box)box.textContent=found.length+' of '+requested.length+' available'+(missing.length?' · Missing: '+missing.join(', '):'');
+ if(box){box.title='';box.textContent=found.length+' of '+requested.length+' available'+(missing.length?' · Missing: '+missing.join(', '):'')}
 }
 const yangSpecies=['mouse','macaque','baboon'];let sourceSpecies=[...yangSpecies],sourceDatasets=[...yangSpecies];let hmbaReady=[],ottenheimerReady=[],xeniumReady=false,merfishReady=false,zhangReady=false,humanMerscopeReady=false,macaqueMerscopeReady=false;
 // Cache only recent prepared combinations; source manifests and gene vectors
@@ -785,15 +785,28 @@ function selectedSourceSamples(d,ids,id){
 }
 // Individual sample plots preserve the current slice; their normalization
 // controls are separate from the explorer's optional whole-dataset analysis.
-function crossPlotControls(){
- const box=document.createElement('div');box.className='cross-discovery-controls';
- const label=document.createElement('label');label.textContent='Gene plot normalization';
- const mode=document.createElement('select');mode.id='cross-plotNormalization';mode.append(...[['Observed detection','observed'],['Background-adjusted','background'],['Transcriptome depth matching','depth'],['Shared-panel depth matching','panelDepth']].map(([n,v])=>new Option(n,v)));mode.value=crossViewOptions.plotNormalization;
- if(!mode.value)mode.value='observed';label.append(mode);box.append(label);
- const norm=mode.value,depthMode=['depth','panelDepth'].includes(norm);
- if(depthMode){const l=document.createElement('label');l.textContent=norm==='panelDepth'?'Shared-panel molecules/profile':'Molecules/profile';const el=document.createElement('input');const k=norm==='panelDepth'?'plotPanelDepth':'plotDepth';el.id='cross-'+k;el.type='number';el.min=norm==='panelDepth'?'1':'100';el.max='10000';el.step=norm==='panelDepth'?'1':'100';el.value=crossViewOptions[k];el.onchange=()=>{crossViewOptions[k]=String(Math.max(Number(el.min),Math.min(10000,Math.round(Number(el.value)||Number(el.min)))));render()};l.append(el);box.append(l)}
- if(norm!=='observed'){const l=document.createElement('label');const check=document.createElement('input');check.type='checkbox';check.checked=crossViewOptions.plotCompare==='yes';check.onchange=()=>{crossViewOptions.plotCompare=check.checked?'yes':'no';render()};l.append(check,document.createTextNode(' Compare with observed'));box.append(l)}
- mode.onchange=()=>{crossViewOptions.plotNormalization=mode.value;render()};out.prepend(box);return norm;
+function syncCrossPlotControls(){
+ const host=$('crossPlotControls'),mode=$('cross-plotNormalization'),visible=tab==='Cross-species'&&!compositionActive();
+ host.hidden=!visible;
+ if(!visible)return;
+ mode.value=crossViewOptions.plotNormalization;
+ if(!mode.value)mode.value='observed';
+ const norm=crossViewOptions.plotNormalization=mode.value;
+ for(const key of ['plotDepth','plotPanelDepth']){
+  const el=$('cross-'+key),fallback=key==='plotDepth'?1000:20;
+  el.value=String(Math.max(Number(el.min),Math.min(Number(el.max),Math.round(Number(crossViewOptions[key])||fallback))));
+  crossViewOptions[key]=el.value;
+ }
+ $('crossPlotDepthLabel').hidden=norm!=='depth';$('crossPlotPanelDepthLabel').hidden=norm!=='panelDepth';
+ $('crossPlotCompareLabel').hidden=norm==='observed';$('crossPlotCompare').checked=crossViewOptions.plotCompare==='yes';
+}
+function initCrossPlotControls(){
+ const mode=$('cross-plotNormalization');mode.onchange=()=>{crossViewOptions.plotNormalization=mode.value;render()};
+ for(const key of ['plotDepth','plotPanelDepth']){
+  const el=$('cross-'+key);
+  el.onchange=()=>{crossViewOptions[key]=String(Math.max(Number(el.min),Math.min(Number(el.max),Math.round(Number(el.value)||Number(el.min)))));render()};
+ }
+ $('crossPlotCompare').onchange=()=>{crossViewOptions.plotCompare=$('crossPlotCompare').checked?'yes':'no';render()};
 }
 async function normalizedCrossPlots(d,ids,seq,requested,norm){
  out.className='sample-output';const panel=document.createElement('div');panel.className='sample-right-panel';out.append(panel);crossSpeciesDiscovery(panel,d,ids,seq);
@@ -864,7 +877,7 @@ async function normalizedCrossPlots(d,ids,seq,requested,norm){
 async function crossPanelSummaries(d,ids,seq){
  out.className='sample-output';
  const requested=[...new Map($('panel').value.split(',').map(g=>g.trim()).filter(Boolean).map(g=>[g.toLowerCase(),g])).values()];
- const norm=crossPlotControls();if(norm!=='observed')return normalizedCrossPlots(d,ids,seq,requested,norm);
+ const norm=crossViewOptions.plotNormalization;if(norm!=='observed')return normalizedCrossPlots(d,ids,seq,requested,norm);
  const sources=crossSelectedDatasets(d).map(id=>selectedSourceSamples(d,ids,id));
  const panel=document.createElement('div');panel.className='sample-right-panel';out.append(panel);
  const note=document.createElement('p');note.textContent='Detection (%) · each gene scales to its largest sample + 10%. Not measured ≠ zero.';panel.append(note);
@@ -899,7 +912,7 @@ async function crossPanelSummaries(d,ids,seq){
 }
 function crossSpeciesDiscovery(panel,d,ids,seq){VPVizEvolution.render(panel,d,ids,seq,crossViewOptions)}
 async function sampleSummaries(d,ids,g,v){
- const norm=crossPlotControls();if(norm!=='observed')return normalizedCrossPlots(d,ids,epoch,[g],norm);
+ const norm=crossViewOptions.plotNormalization;if(norm!=='observed')return normalizedCrossPlots(d,ids,epoch,[g],norm);
  const groups=new Map();let unknown=0;
  for(const i of ids){
   if(!Number.isFinite(v[i]))continue;
@@ -915,10 +928,10 @@ async function sampleSummaries(d,ids,g,v){
  out.className='sample-output';
  const details='Each row is one source sample/animal label. Summaries include zero counts and respect all selection filters. Sample labels are not necessarily independent animals. No inferential statistics are calculated.';
  if(unknown||!rows.length){const p=document.createElement('p');p.className='sample-warning';p.textContent=unknown.toLocaleString()+' nuclei without a sample label are excluded.';out.append(p);}
- if(!rows.length){const panel=document.createElement('div');panel.className='sample-right-panel';out.querySelector('#cross-plotNormalization').closest('.cross-discovery-controls').after(panel);crossSpeciesDiscovery(panel,d,ids,epoch);await sampleComparison(panel,d,ids,g,v,epoch);return}
+ if(!rows.length){const panel=document.createElement('div');panel.className='sample-right-panel';out.prepend(panel);crossSpeciesDiscovery(panel,d,ids,epoch);await sampleComparison(panel,d,ids,g,v,epoch);return}
  const n=rows.reduce((s,r)=>s+r.nuclei,0),detected=rows.reduce((s,r)=>s+r.detected,0),avg=rows.reduce((s,r)=>s+r.detection_pct,0)/rows.length;
  const summary=document.createElement('p');summary.id='sample-summary';summary.textContent=rows.length+' samples · '+n.toLocaleString()+' nuclei · pooled '+(100*detected/n).toFixed(2)+'% · sample mean '+avg.toFixed(2)+'%';summary.title=details;summary.tabIndex=0;summary.setAttribute('aria-description',details);out.append(summary);
- const panel=document.createElement('div');panel.className='sample-right-panel';out.querySelector('#cross-plotNormalization').closest('.cross-discovery-controls').after(panel);const comparison=sampleComparison(panel,d,ids,g,v,epoch);crossSpeciesDiscovery(panel,d,ids,epoch);
+ const panel=document.createElement('div');panel.className='sample-right-panel';out.prepend(panel);const comparison=sampleComparison(panel,d,ids,g,v,epoch);crossSpeciesDiscovery(panel,d,ids,epoch);
  const detailsPanel=document.createElement('details');detailsPanel.className='sample-data-details';const caption=document.createElement('summary');caption.textContent='Sample data · '+(d.displayLabel||d.species);detailsPanel.append(caption);out.append(detailsPanel);const before=new Set(out.children);table(rows);for(const child of [...out.children])if(!before.has(child))detailsPanel.append(child);await comparison;
 }
 const overlayPalette=['#777b8580','#e76f88','#4bc4dc','#d19bf5','#e9bb4c','#f39b58','#6bce98','#f1f1f1'];
@@ -1247,6 +1260,7 @@ function syncSidebar(){
  }
  $('crossModeControls').hidden=!cross;$('crossGeneMode').setAttribute('aria-pressed',String(crossMode==='expression'));$('crossCompositionMode').setAttribute('aria-pressed',String(crossMode==='composition'));$('compositionControls').hidden=!compositionActive();
  near.hidden=!(umap||cross&&!compositionActive());
+ $('plotControlsDock').classList.toggle('cross-toolbar',cross);syncCrossPlotControls();
  const single=['UMAP','Spatial','Violin','Co-expression','Cross-species','Data'].includes(tab),panelGene=tab==='Violin'||cross;
  $('expressionControls').hidden=umap||cross||(!single&&tab!=='Dot plot');
  $('primaryControl').hidden=!single||(panelGene&&!!$('panel').value);
@@ -1509,7 +1523,7 @@ function buildShareURL(){
  p.set('view','1');p.set('studies',shareStudies.filter(s=>[...activeDatasets].some(id=>studyForDataset(id)===s)).join(','));p.set('datasets',tileOrder.filter(id=>activeDatasets.has(id)).join(','));p.set('tab',tab);
  for(const key of shareFields)p.set(key,$(key).value);
  for(const key of ['scope','candidates','panel','reference','rank','minDetection'])p.set('marker-'+key,String(discoveryOptions[key]));
- for(const key of Object.keys(crossViewOptions))p.set('cross-'+key,$('cross-'+key)?.value??crossViewOptions[key]);
+ for(const key of Object.keys(crossViewOptions))p.set('cross-'+key,key.startsWith('plot')?crossViewOptions[key]:($('cross-'+key)?.value??crossViewOptions[key]));
  if(tab==='Cross-species'){p.set('cross-display',crossMode);p.set('composition-denominator',compositionOptions.denominator);p.set('composition-class',compositionOptions.cellClass)}
  url.hash=p.toString();return url.href;
 }
@@ -1560,6 +1574,6 @@ async function startApp(){
  activeDatasets.clear();for(const id of view.datasets)activeDatasets.add(id);applyDatasetSelection();
  restoreShareControls(view);sharedStartup=view;await load();
 }
-$('crossGeneMode').onclick=()=>{crossMode='expression';render()};$('crossCompositionMode').onclick=()=>{crossMode='composition';render()};$('compositionDenominator').onchange=()=>{compositionOptions.denominator=$('compositionDenominator').value;render()};$('compositionClass').onchange=()=>{compositionOptions.cellClass=$('compositionClass').value;render()};
+initCrossPlotControls();$('crossGeneMode').onclick=()=>{crossMode='expression';render()};$('crossCompositionMode').onclick=()=>{crossMode='composition';render()};$('compositionDenominator').onchange=()=>{compositionOptions.denominator=$('compositionDenominator').value;render()};$('compositionClass').onchange=()=>{compositionOptions.cellClass=$('compositionClass').value;render()};
 startApp();
 
