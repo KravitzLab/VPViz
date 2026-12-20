@@ -230,7 +230,7 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
      if(r.neurons>0)assert(Math.abs(segments.reduce((n,x)=>n+x.pct,0)-100)<0.0001);
     }
     for(const r of await results())assert.deepEqual(r.samples,rows.find(x=>x.id===r.id).samples.filter(s=>s.neurons>0).map(s=>100*s.counts.gaba/s.neurons));
-    const shared=await comp.evaluate(()=>buildShareURL());assert.match(shared,/cross-display=composition/);assert.match(shared,/composition-denominator=neurons/);assert.match(shared,/cross-mode=enriched/);
+    const shared=await comp.evaluate(()=>buildShareURL());assert.match(shared,/cross-display=composition/);assert.match(shared,/composition-denominator=neurons/);assert.match(shared,/cross-scope=genome/);
     await comp.locator('#crossGeneMode').click();
     await comp.waitForFunction(()=>!document.querySelector('#geneWarning').hidden);
     await comp.locator('#crossCompositionMode').click();

@@ -262,7 +262,7 @@ let crossMode='expression';
 const compositionOptions={denominator:'all',cellClass:'neurons'};
 const compositionActive=()=>tab==='Cross-species'&&crossMode==='composition';
 const compositionNeurons=new Set(['gaba','glut','chol','gaba_glut','other_transmitter','immature']);
-const crossViewOptions={target:'',scope:'all',custom:'Drd1,Drd2,Gad2,Slc17a6',rank:'difference_pp',mode:'enriched',unit:'dataset',anchor:'',minimum:'0'};
+const crossViewOptions={scope:'genome',custom:'Insr,Glp1r,Drd2',assay:'all',metric:'detection',minSpecies:'4',floor:'0',cutoff:'0.7',direction:'positive'};
 function restoreSlice(d,state){
  const skipped=[],local=localSliceFilters.get(sliceDatasetKey(d))||{};
  function select(id,value,label){const el=$(id);if(value&&Array.from(el.options).some(o=>o.value===value))el.value=value;else{el.value='';if(value)skipped.push(label)}}
@@ -769,146 +769,7 @@ async function crossPanelSummaries(d,ids,seq){
  progress.remove();
  if(rows.length){const details=document.createElement('details');details.className='sample-data-details';const caption=document.createElement('summary');caption.textContent='Sample data · marker panel (measured genes only)';details.append(caption);out.append(details);const before=new Set(out.children);table(rows);for(const child of [...out.children])if(!before.has(child))details.append(child)}
 }
-// Descriptive comparison of equal-weight source-sample detection percentages.
-function crossSpeciesRank(gene,focus,reference){
- if(!Number.isFinite(focus)||!reference.length||reference.some(x=>!Number.isFinite(x)))return null;
- const other=reference.reduce((s,x)=>s+x,0)/reference.length;
- return {gene,target_pct:focus,other_pct:other,difference_pp:focus-other,minimum_advantage_pp:focus-Math.max(...reference)};
-}
-// Species estimates weight each available dataset equally, after weighting
-// the labeled samples equally within each dataset. No species-level inference.
-const crossMean=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
-function crossConservation(gene,means){
- if(means.length<2||means.some(x=>!Number.isFinite(x)))return null;
- return {gene,minimum_pct:Math.min(...means),mean_pct:crossMean(means),maximum_pct:Math.max(...means),range_pp:Math.max(...means)-Math.min(...means)};
-}
-function crossAssociation(samples,anchor,candidate,minSupport=5){
- const rows=[];
- for(const indices of samples.values()){
-  let a=0,b=0,both=0;
-  for(const i of indices){const x=Number(anchor[i]>0),y=Number(candidate[i]>0);a+=x;b+=y;both+=x*y}
-  const n=indices.length;if(a<minSupport||n-a<minSupport)continue;
-  const positive=100*both/a,negative=100*(b-both)/(n-a);
-  rows.push({positive,negative,association_pp:positive-negative,observed_pct:100*both/n,expected_pct:100*a*b/n/n});
- }
- if(!rows.length)return null;
- const avg=k=>crossMean(rows.map(r=>r[k])),expected=avg('expected_pct'),observed=avg('observed_pct');
- return {n:rows.length,association_pp:avg('association_pp'),positive_pct:avg('positive'),negative_pct:avg('negative'),observed_pct:observed,expected_pct:expected,enrichment:expected>0?observed/expected:null};
-}
-function crossAggregate(sources,values,unit){
- const by=new Map();
- for(let i=0;i<sources.length;i++){const key=unit==='species'?datasetSources[sources[i].id].species:sources[i].id;if(!by.has(key))by.set(key,[]);by.get(key).push(values[i])}
- return new Map([...by].map(([k,v])=>[k,crossMean(v)]));
-}
-function crossSpeciesDiscovery(panel,d,ids,seq){
- const section=document.createElement('details');section.className='cross-discovery';section.open=true;panel.after(section);
- const heading=document.createElement('summary');heading.textContent='Cross-species discovery';section.append(heading);
- const note=document.createElement('p');note.textContent='Compare matched cell populations. Descriptive, sample-weighted rankings; not significance tests. Species, study and capture depth may be confounded. Gene matching uses unambiguous symbols, not verified orthology.';section.append(note);
- const controls=document.createElement('div');controls.className='cross-discovery-controls';section.append(controls);
- const add=(label,el)=>{const box=document.createElement('label');box.textContent=label;box.append(el);controls.append(box);return el};
- const available=crossSelectedDatasets(d);
- const target=add('Target dataset',document.createElement('select'));target.id='cross-target';
- const scope=add('Marker panel',document.createElement('select'));scope.id='cross-scope';scope.append(new Option('All built-in panels','all'),new Option('Custom gene list','custom'),...[...$('panel').options].filter(o=>o.value).map(o=>new Option(o.textContent,o.value)));
- const custom=add('Custom genes',document.createElement('input'));custom.id='cross-custom';custom.value=crossViewOptions.custom;custom.oninput=()=>crossViewOptions.custom=custom.value;scope.value=[...scope.options].some(o=>o.value===crossViewOptions.scope)?crossViewOptions.scope:'all';custom.parentElement.hidden=scope.value!=='custom';scope.onchange=()=>{crossViewOptions.scope=scope.value;custom.parentElement.hidden=scope.value!=='custom'};
- const ranking=add('Rank by',document.createElement('select'));ranking.id='cross-rank';
- const analysis=add('Discovery',document.createElement('select'));analysis.id='cross-mode';analysis.append(new Option('Enriched genes','enriched'),new Option('Conserved genes','conserved'),new Option('Differential co-expression','association'));analysis.value=['enriched','conserved','association'].includes(crossViewOptions.mode)?crossViewOptions.mode:'enriched';
- const unit=add('Compare by',document.createElement('select'));unit.id='cross-unit';unit.append(new Option('Dataset','dataset'),new Option('Species','species'));unit.value=crossViewOptions.unit==='species'?'species':'dataset';
- const anchor=add('Anchor gene',document.createElement('input'));anchor.id='cross-anchor';anchor.value=crossViewOptions.anchor||$('gene').value;anchor.setAttribute('list','genes');anchor.oninput=()=>crossViewOptions.anchor=anchor.value;
- const minimum=add('Minimum detection (%)',document.createElement('input'));minimum.id='cross-minimum';minimum.type='number';minimum.min='0';minimum.max='100';minimum.step='1';minimum.value=crossViewOptions.minimum;minimum.onchange=()=>{minimum.value=String(Math.max(0,Math.min(100,Number(minimum.value)||0)));crossViewOptions.minimum=minimum.value};
- const run=document.createElement('button');run.textContent='Find enriched genes';controls.append(run);
- const method=document.createElement('p');section.append(method);
- const labelFor=id=>unit.value==='species'?id[0].toUpperCase()+id.slice(1):sampleComparisonLabels[id]||id;
- function syncTarget(){
-  const keys=unit.value==='species'?[...new Set(available.map(id=>datasetSources[id].species))]:available;
-  const previous=crossViewOptions.target,initial=d.parts?.[0]?.id||d.sourceDataset||available[0];
-  target.replaceChildren(...keys.map(id=>new Option(labelFor(id),id)));
-  target.value=keys.includes(previous)?previous:unit.value==='species'?datasetSources[initial].species:initial;
-  crossViewOptions.target=target.value;
- }
- function syncMode(){
-  const mode=analysis.value;crossViewOptions.mode=mode;
-  target.parentElement.hidden=mode==='conserved';anchor.parentElement.hidden=mode!=='association';minimum.parentElement.hidden=mode==='association';
-  const opts=mode==='conserved'?[['Highest minimum detection','minimum_pct'],['Highest mean detection','mean_pct'],['Smallest detection range','range_pp']]:mode==='association'?[['Largest difference (either direction)','absolute_difference_pp'],['Target more positive','difference_pp'],['Target vs. strongest other','minimum_advantage_pp']]:[['Target vs. other mean','difference_pp'],['Target vs. strongest other','minimum_advantage_pp']];
-  ranking.replaceChildren(...opts.map(([label,value])=>new Option(label,value)));
-  ranking.value=opts.some(o=>o[1]===crossViewOptions.rank)?crossViewOptions.rank:opts[0][1];crossViewOptions.rank=ranking.value;
-  run.textContent=mode==='conserved'?'Find conserved genes':mode==='association'?'Find differential co-expression':'Find enriched genes';
-  run.disabled=target.options.length<2;
-  method.textContent=run.disabled?'Select at least two '+(unit.value==='species'?'different species':'dataset tiles')+' on the left to compare.':mode==='conserved'?'Conservation = detection in every compared group. Rank by minimum detection, mean, or range; set a detection floor to avoid ranking universally undetected genes.':mode==='association'?'Association = detection of a candidate in anchor-positive minus anchor-negative nuclei (percentage points), averaged across samples. At least 5 anchor-positive and 5 anchor-negative nuclei per eligible sample. Positive values indicate preferential co-detection.':unit.value==='species'?'Species estimates weight each included dataset equally; samples are equally weighted within datasets. Independent studies remain visible in the results.':'Each dataset estimate is the equal-weight mean of labeled samples.';
- }
- target.onchange=()=>crossViewOptions.target=target.value;ranking.onchange=()=>crossViewOptions.rank=ranking.value;analysis.onchange=()=>syncMode();unit.onchange=()=>{crossViewOptions.unit=unit.value;syncTarget();syncMode()};syncTarget();syncMode();
- const result=document.createElement('div');section.append(result);
- const state=Object.fromEntries(['majorClass','cluster','sex','sample','positive','negative'].map(key=>[key,$(key).value])),shared=useSharedClasses();
- const localOnly=!!state.sample||(!shared&&!!state.cluster);
- const allPanels=[...$('panel').options].filter(o=>o.value).map(o=>({label:o.textContent,genes:o.value.split(',')}));
- run.onclick=async()=>{
-  run.disabled=true;result.textContent='Preparing matched populations…';
-  try{
-   if(available.length<2)throw Error('Select at least two dataset tiles on the left.');
-   if(localOnly)throw Error('Clear the dataset-specific sample or original cluster filter. Use shared cell classes for cross-dataset comparisons.');
-   const requested=scope.value==='all'?allPanels.flatMap(p=>p.genes):scope.value==='custom'?custom.value.split(','):scope.value.split(',');
-   const genes=[...new Map(requested.map(g=>g.trim()).filter(Boolean).map(g=>[g.toLowerCase(),g])).values()];
-   if(!genes.length||genes.length>300)throw Error('Choose 1–300 candidate genes.');
-   const chosen=target.value,sortKey=ranking.value,mode=scope.value,kind=analysis.value,groupUnit=unit.value,anchorGene=anchor.value.trim(),floor=Math.max(0,Math.min(100,Number(minimum.value)||0));
-   if(kind==='association'&&!anchorGene)throw Error('Enter an anchor gene.');
-   const sources=await Promise.all(available.map(async id=>{
-    const part=d.parts?.find(p=>p.id===id),current=d.sourceDataset===id;
-    if(!part&&!current)throw Error('Dataset not selected: '+id);
-    const {source,lookup,groups:samples}=selectedSourceSamples(d,ids,id);
-    return {id,source,lookup,samples};
-   }));
-   if(seq!==epoch||!section.isConnected)return;
-   const usable=sources.filter(s=>s.samples.size);
-   if(usable.length!==sources.length)throw Error('No labeled selected nuclei in '+sources.filter(s=>!s.samples.size).map(s=>sampleComparisonLabels[s.id]).join(', ')+'. Change the slice or deselect those dataset tiles.');
-   const groupKeys=[...crossAggregate(usable,usable.map(()=>0),groupUnit).keys()];
-   if(groupKeys.length<2||(kind!=='conserved'&&!groupKeys.includes(chosen)))throw Error('Need at least two comparison groups. Select another dataset tile or compare by dataset.');
-   const comparable=genes.filter(g=>(kind!=='association'||g.toLowerCase()!==anchorGene.toLowerCase())&&usable.every(s=>(s.lookup.get(g.toLowerCase())??-1)>=0));
-   const excluded=genes.length-comparable.length;
-   const rows=[];let completed=0;
-   const anchors=kind==='association'?await Promise.all(usable.map(async s=>{const j=s.lookup.get(anchorGene.toLowerCase());if(j==null||j<0)throw Error('Anchor gene unavailable in '+sampleComparisonLabels[s.id]);return decodeGene(s.source,j,s.id)})):null;
-   if(anchors){for(const [i,s] of usable.entries()){const supported=[...s.samples.values()].filter(indices=>{const n=indices.reduce((n,j)=>n+Number(anchors[i][j]>0),0);return n>=5&&indices.length-n>=5}).length;s.eligible=supported;if(!supported)throw Error('Insufficient anchor-positive/negative nuclei in '+sampleComparisonLabels[s.id]+'. Change the slice or anchor.');}}
-   const current=()=>seq===epoch&&section.isConnected;
-   const readGene=gene=>Promise.all(usable.map(async(s,i)=>{
-     const vec=await decodeGene(s.source,s.lookup.get(gene.toLowerCase()),s.id);
-     if(anchors)return crossAssociation(s.samples,anchors[i],vec);
-     const rates=[...s.samples.values()].map(a=>summarize(a,vec).pct);
-     return {detection_pct:crossMean(rates)};
-   }));
-   for await(const [gene,stats] of orderedPrefetch(comparable,geneWindow(usable.length),readGene,current)){
-    if(!current())return;
-    result.textContent='Scanning '+(++completed)+' / '+comparable.length+' shared genes…';
-    const means=stats.map(s=>anchors?s.association_pp:s.detection_pct),grouped=crossAggregate(usable,means,groupUnit),vals=[...grouped.values()];
-    if(kind!=='association'&&(kind==='conserved'?Math.min(...vals):Math.max(...vals))<floor)continue;
-    let r=kind==='conserved'?crossConservation(gene,vals):crossSpeciesRank(gene,grouped.get(chosen),[...grouped].filter(([k])=>k!==chosen).map(([,v])=>v));
-    if(kind==='association'&&r){r={gene,target_association_pp:r.target_pct,other_association_pp:r.other_pct,difference_pp:r.difference_pp,minimum_advantage_pp:r.minimum_advantage_pp,absolute_difference_pp:Math.abs(r.difference_pp)}}
-    if(r){const datasetValues=Object.fromEntries(usable.map((s,i)=>['dataset:'+s.id,means[i]])),groupValues=Object.fromEntries([...grouped].map(([k,v])=>['group:'+k,v]));const extra=anchors?Object.fromEntries(usable.flatMap((s,i)=>[['positive:'+s.id,stats[i].positive_pct],['negative:'+s.id,stats[i].negative_pct],['observed:'+s.id,stats[i].observed_pct],['expected:'+s.id,stats[i].expected_pct],['enrichment:'+s.id,stats[i].enrichment??'']])):{};rows.push({...r,...groupValues,...datasetValues,...extra});}
-   }
-   if(seq!==epoch||!section.isConnected)return;
-   result.replaceChildren();
-   const caption=document.createElement('p');caption.textContent=rows.length+' ranked / '+comparable.length+' shared candidate genes · '+excluded+' excluded (missing, ambiguous or anchor) · '+usable.map(s=>sampleComparisonLabels[s.id]+' n='+(anchors?s.eligible+'/'+s.samples.size:s.samples.size)).join(' · ')+(anchors?' eligible / labeled samples':' labeled samples');result.append(caption);if(!rows.length){result.append('No candidates meet the criteria.');return}
-   const makeTable=(title,rows,keys,clickable=false)=>{
-    const h=document.createElement('h3');h.textContent=title;result.append(h);
-    const t=document.createElement('table'),head=t.createTHead().insertRow();keys.forEach(k=>{const th=document.createElement('th');const [prefix,id]=k.split(':');th.textContent=id?((prefix==='group'?labelFor(id):sampleComparisonLabels[id]||id)+({positive:' anchor+ %',negative:' anchor− %',observed:' observed %',expected:' expected %',enrichment:' × chance'}[prefix]||'')):({gene:'Gene',target_pct:'Target %',other_pct:'Other mean %',difference_pp:'Difference (pp)',minimum_advantage_pp:'Min. advantage (pp)',panel:'Marker panel',coverage:'Genes shared / panel',minimum_pct:'Minimum %',mean_pct:'Mean %',maximum_pct:'Maximum %',range_pp:'Range (pp)',target_association_pp:'Target association (pp)',other_association_pp:'Other association (pp)',absolute_difference_pp:'Absolute difference (pp)'}[k]||k);head.append(th)});
-    const body=t.createTBody();for(const row of rows.slice(0,100)){const tr=body.insertRow();for(const k of keys){const td=tr.insertCell();td.textContent=typeof row[k]==='number'?row[k].toFixed(2):row[k];if(clickable&&k==='gene'){const b=document.createElement('button');b.textContent=row[k];td.replaceChildren(b);b.onclick=()=>{const g=resolve(row[k]);if(!g){b.title='Not available in current selection';return}if(anchors){const anchorResolved=resolve(anchorGene);if(!anchorResolved){b.title='Anchor unavailable in current selection';return}$('gene').value=anchorResolved;$('second').value=g;[...$('tabs').children].find(b=>b.textContent==='Co-expression').click()}else{$('gene').value=g;render()}}}}}result.append(t);
-    const download=document.createElement('button');download.textContent='Download CSV';download.onclick=()=>{const q=x=>'"'+String(x??'').replace(/"/g,'""')+'"',url=URL.createObjectURL(new Blob([[keys.map(q).join(','),...rows.map(r=>keys.map(k=>q(r[k])).join(','))].join('\n')],{type:'text/csv'})),link=document.createElement('a');link.href=url;link.download='VPViz-cross-species-'+(hasExperimental(data)?'experimental-':'')+(clickable?'genes':'panels')+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};result.append(download);
-   };
-   const sortRows=(a,b)=>(sortKey==='range_pp'?a[sortKey]-b[sortKey]:b[sortKey]-a[sortKey])||(kind==='conserved'?b.minimum_pct-a.minimum_pct:0);
-   rows.sort((a,b)=>sortRows(a,b)||a.gene.localeCompare(b.gene));
-   const fields=kind==='conserved'?['minimum_pct','mean_pct','maximum_pct','range_pp']:anchors?['target_association_pp','other_association_pp','difference_pp','absolute_difference_pp','minimum_advantage_pp']:['target_pct','other_pct','difference_pp','minimum_advantage_pp'];
-   const groupFields=groupKeys.map(k=>'group:'+k),datasetFields=groupUnit==='species'?usable.map(s=>'dataset:'+s.id):[];
-   const associationFields=anchors?usable.flatMap(s=>['positive:','negative:','observed:','expected:','enrichment:'].map(p=>p+s.id)):[];
-   const displayed=[...fields,...groupFields,...datasetFields];
-   makeTable(kind==='conserved'?'Conserved genes':anchors?'Differential co-expression · '+anchorGene:'Enriched genes',rows,['gene',...displayed],true);
-   if(anchors){
-    const explanation=document.createElement('p');explanation.textContent='Per-dataset conditional detection and observed/expected overlap (sample-weighted). Undefined enrichment is blank.';result.append(explanation);
-    makeTable('Co-detection details',rows,['gene',...associationFields]);
-   }
-   if(mode==='all'&&!anchors){
-    const panels=allPanels.map(p=>{const keys=new Set(p.genes.map(g=>g.toLowerCase())),hits=rows.filter(r=>keys.has(r.gene.toLowerCase()));if(hits.length<2)return null;return {panel:p.label,coverage:hits.length+' / '+keys.size,...Object.fromEntries(displayed.map(k=>[k,crossMean(hits.map(r=>r[k]))]))}}).filter(Boolean).sort(sortRows);
-    makeTable('Marker-panel averages (not pathway enrichment tests)',panels,['panel','coverage',...displayed]);
-   }
-  }catch(e){if(section.isConnected)result.textContent=e.message||'Discovery failed'}finally{run.disabled=target.options.length<2}
- };
-}
+function crossSpeciesDiscovery(panel,d,ids,seq){VPVizEvolution.render(panel,d,ids,seq,crossViewOptions)}
 async function sampleSummaries(d,ids,g,v){
  const groups=new Map();let unknown=0;
  for(const i of ids){
