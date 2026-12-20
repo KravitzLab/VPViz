@@ -2,7 +2,7 @@ name: Deploy lightweight VPViz interface
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/deploy-ui.yml', 'app.js', 'index.html', 'assets/**', 'docs/guide/**', 'tests/**', 'tools/remote_data.py', 'tools/classify_cosmetic.py', 'tools/prepare_marmoset_xenium.py', 'tools/prepare_human_merscope.py', 'tools/prepare_macaque_merscope.py', 'tools/prepare_mouse_merfish.py', 'tools/prepare_zhang_merfish.py', 'tools/prepare_discovery.py']
+    paths: ['.github/workflows/deploy-ui.yml', 'app.js', 'index.html', 'assets/**', 'docs/guide/**', 'tests/**', 'tools/remote_data.py', 'tools/classify_cosmetic.py', 'tools/prepare_marmoset_xenium.py', 'tools/prepare_human_merscope.py', 'tools/prepare_macaque_merscope.py', 'tools/prepare_mouse_merfish.py', 'tools/prepare_zhang_merfish.py', 'tools/prepare_discovery.py', 'tools/build_evolution_summaries.py']
 permissions:
   contents: read
   actions: read
@@ -14,7 +14,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
         with:
@@ -144,6 +144,20 @@ jobs:
         run: |
           test -s site/macaque-merscope-data/hmba_macaque_merscope/provenance.json
           test "$(du -sb site/macaque-merscope-data | cut -f1)" -lt 40000000
+      - name: Restore compact evolutionary summaries
+        uses: actions/cache@v4
+        with:
+          path: .evolution-cache
+          key: vpviz-evolution-v1-${{ hashFiles('tools/build_evolution_summaries.py', 'tools/prepare_*.py') }}
+          restore-keys: |
+            vpviz-evolution-v1-
+      - name: Precompute genome-wide pooled summaries
+        run: |
+          python3 tools/build_evolution_summaries.py --selftest
+          python3 tools/build_evolution_summaries.py
+          test "$(find site/evolution -name '*.json.gz' | wc -l)" -eq 12
+          test "$(du -sb site/evolution | cut -f1)" -lt 20000000
+          node --check assets/evolution.js
       - name: Verify archives are not deployed
         run: |
           for directory in axolotl-data pogona-data chicken-data fish-data; do test ! -e "site/$directory"; done
