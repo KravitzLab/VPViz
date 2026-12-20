@@ -43,4 +43,39 @@ async function main(){
  const before=bench(()=>oldSummary(inds,vec)),after=bench(()=>summarize(inds,vec));console.log('Repeated summary (192443 synthetic indices): '+before.toFixed(3)+' ms → '+after.toFixed(3)+' ms');
  console.log('Prefetch order, bounds, cancellation, rejection, summary and color/sample cache checks passed');
 }
+
+function testEvolution(){
+ const E=require('../assets/evolution.js'),sp=Object.keys(E.brainMass);
+ const near=(a,b)=>assert(Math.abs(a-b)<1e-9,`${a} vs ${b}`);
+ assert.equal(new Set(sp.map(s=>E.axisValue(s,'brainMass'))).size,6);
+ near(E.axisValue('mouse','brainMass'),Math.log10(.416));
+ const increasing=sp.map(species=>({species,id:species,value:10+2*E.axisValue(species,'brainMass')}));
+ near(E.combine(increasing,6,'brainMass').r,1);
+ assert.equal(E.combine(increasing.slice(0,3),3,'rank'),null);
+ assert(E.combine(increasing.slice(0,3),3,'brainMass'));
+ const values=[...increasing,{...increasing[0],value:0},{...increasing[0],value:2*increasing[0].value}];
+ const means=E.combine(values,6,'brainMass','species'),weighted=E.combine(values,6,'brainMass','datasets');
+ near(means.r,1);assert(weighted.r>0&&weighted.r<means.r);
+ const weights=values.map(v=>1/values.filter(x=>x.species===v.species).length),x=values.map(v=>E.axisValue(v.species,'brainMass')),y=values.map(v=>v.value),m=v=>v.reduce((s,a,i)=>s+a*weights[i],0)/6,mx=m(x),my=m(y);
+ const cov=(a,b,am,bm)=>m(a.map((v,i)=>(v-am)*(b[i]-bm)));
+ near(weighted.r,cov(x,y,mx,my)/Math.sqrt(cov(x,x,mx,mx)*cov(y,y,my,my)));
+ near(E.combine([...values,...values],6,'brainMass','datasets').r,weighted.r);
+ const constant=sp.map(species=>({species,value:2}));
+ assert.equal(E.combine(constant,6,'brainMass','species'),null);
+ near(E.combine([...constant,{species:sp[0],value:1},{species:sp[0],value:3}],6,'brainMass','datasets').r,0);
+ const row=E.combine(increasing.slice(0,4).map((v,i)=>({...v,value:[.37,.81,.44,.5][i]})),4,'brainMass');
+ function perms(xs){if(!xs.length)return [[]];return xs.flatMap((v,i)=>perms(xs.filter((_,j)=>i!==j)).map(p=>[v,...p]))}
+ const reference=Array(40).fill(0),all=perms(row.points.map(p=>p.x));for(const xs of all){const r=E.pearson(row.points.map((p,i)=>({...p,x:xs[i]})));reference[Math.min(39,Math.max(0,Math.floor((r+1)*20)))]+=1/all.length;}
+ E.permutationHistogram([row]).forEach((v,i)=>near(v,reference[i]));
+ near(E.permutationHistogram([row,means,weighted,E.combine(increasing.slice(0,3),3,'brainMass')]).reduce((a,b)=>a+b,0),4);
+ const s={id:'mouse',species:'mouse',source:{cells:[{sample:'A'},{sample:'A'},{sample:'B'},{sample:null}],totals:[4,4,4,4]},selected:[0,1,2,3],depthTotals:[4,4,4,4]},v=[Math.log1p(5000),0,Math.log1p(2500),0];
+ const b=E.samplePoints(s,v,'detection','background',10);
+ assert.deepEqual(b.map(p=>[p.sample,p.n,p.observed,p.value]),[['A',2,50,5],['B',1,100,10]]);
+ const d=E.samplePoints(s,v,'detection','depth',1,2);near(d[0].value,100*5/6/2);near(d[1].value,50);
+ assert.equal(E.samplePoints({...s,id:'ottenheimer_rat'},v,'detection','observed').length,1);
+ const rows=Array.from({length:15068},(_,i)=>E.combine(increasing.map((v,j)=>({...v,value:Math.sin(i*1.29+j*.38)+j*.14})),6,'brainMass'));
+ const t=performance.now();const bins=E.permutationHistogram(rows);assert(Math.abs(bins.reduce((a,b)=>a+b,0)-rows.length)<1e-6);console.log('Evolution: exact six-species permutation reference (15,068 genes): '+(performance.now()-t).toFixed(1)+' ms; weighted R, coverage and sample normalization passed');
+}
+testEvolution();
+
 main().catch(e=>{console.error(e);process.exitCode=1});
