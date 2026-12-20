@@ -14,6 +14,9 @@ const fishSpecs={
 const fishId=id=>Object.hasOwn(fishSpecs,id),fishReady=new Set();
 const rawPackedId=id=>id===chickenId||fishId(id);
 const experimentalId=id=>id===axolotlId||id===pogonaId||rawPackedId(id);
+// Cluster/marker-selected inhibitory candidates are not tissue composition samples.
+const inhibitorySelectionId=id=>id===pogonaId||rawPackedId(id);
+const compositionSamplingScope=id=>inhibitorySelectionId(id)?'Inhibitory population selected':id===axolotlId?'Spatial region selected (Unverified VP)':'Tissue / anatomical region selected';
 
 const experimentalAllowed=()=>$('experimentalDatasets').checked;
 const confidence=id=>experimentalId(id)?'Candidate pallidal (not validated VP)':'Standard dataset';
@@ -616,7 +619,7 @@ function drawSampleComparison(panel,g,results,composition=false){
 // Cell composition always uses shared annotations, even if the original-cluster view is active.
 function compositionCounts(d,ids){
  const classes=VPVizCellClasses.catalog,empty=()=>({total:0,neurons:0,counts:Object.fromEntries(classes.map(c=>[c.id,0]))});
- const rows=crossSelectedDatasets(d).map(id=>({id,...empty(),samples:new Map(),unlabeled:0,part:d.parts?.find(p=>p.id===id)})),by=new Map(rows.map(r=>[r.id,r]));
+ const rows=crossSelectedDatasets(d).map(id=>({id,samplingScope:compositionSamplingScope(id),compositionComparable:!inhibitorySelectionId(id),...empty(),samples:new Map(),unlabeled:0,part:d.parts?.find(p=>p.id===id)})),by=new Map(rows.map(r=>[r.id,r]));
  const add=(r,id)=>{r.total++;r.counts[id]++;if(compositionNeurons.has(id))r.neurons++};
  for(const i of ids){
   const c=d.cells[i],r=by.get(c.sourceDataset||d.sourceDataset);if(!r)continue;
@@ -631,13 +634,20 @@ function compositionCounts(d,ids){
 function compositionDenominator(r){return compositionOptions.denominator==='neurons'?r.neurons:r.total}
 function compositionNumerator(r,id){return id==='neurons'?r.neurons:r.counts[id]||0}
 function renderComposition(d,ids){
- const rows=compositionCounts(d,ids),neuronOnly=compositionOptions.denominator==='neurons',classes=VPVizCellClasses.catalog.filter(c=>!neuronOnly||compositionNeurons.has(c.id));
+ const allRows=compositionCounts(d,ids),rows=allRows.filter(r=>r.compositionComparable),excluded=allRows.filter(r=>!r.compositionComparable),neuronOnly=compositionOptions.denominator==='neurons',classes=VPVizCellClasses.catalog.filter(c=>!neuronOnly||compositionNeurons.has(c.id));
  const choices=[...(!neuronOnly?[{id:'neurons',label:'All neurons'}]:[]),...classes];
  if(!choices.some(c=>c.id===compositionOptions.cellClass))compositionOptions.cellClass='gaba';
  const select=$('compositionClass');select.replaceChildren(...choices.map(c=>new Option(c.label,c.id)));select.value=compositionOptions.cellClass;$('compositionDenominator').value=compositionOptions.denominator;
- const note=document.createElement('p');note.className='composition-note';note.textContent='Shared cell classes · '+(neuronOnly?'classified neurons only':'all selected profiles (including unresolved)')+' · respects the current slice. Proportions describe captured profiles, not unbiased tissue abundance.';if(hasExperimental(d))note.textContent+=' Experimental rows use broad author cell-type annotations; VP anatomy remains unverified. Axolotl CMPN is grouped as other transmitter neurons, not exclusively cholinergic.';if(rows.some(r=>r.id===chickenId||r.id===goldfishId||r.id===zebrafishId))note.textContent+=' Chicken, goldfish and zebrafish candidate selections use inhibitory/GABA and pallidal markers; their compositions are not estimates of VP tissue composition. Lamprey TeInh5 is an author-defined inhibitory population, not a whole VP sample.';out.append(note);
+ const note=document.createElement('p');note.className='composition-note';note.textContent='Shared cell classes · '+(neuronOnly?'classified neurons only':'all selected profiles (including unresolved)')+' · respects the current slice. Proportions describe captured profiles, not unbiased tissue abundance.';if(rows.some(r=>r.id===axolotlId))note.textContent+=' Axolotl is spatially region-selected without transmitter filtering, but VP anatomy is unverified; CMPN is grouped as other transmitter neurons.';out.append(note);
+ if(excluded.length){
+  const section=document.createElement('section');section.className='composition-excluded';section.setAttribute('aria-label','Inhibitory-selected candidates excluded from composition');
+  const heading=document.createElement('h3');heading.textContent='Excluded from tissue composition';section.append(heading);
+  const reason=document.createElement('p');reason.className='composition-note';reason.textContent='These datasets were preselected for inhibitory cell identity. Their GABA percentage cannot estimate VP tissue composition. They remain available for gene and cluster analysis.';section.append(reason);
+  for(const r of excluded){const row=document.createElement('div');row.className='composition-excluded-row';row.dataset.dataset=r.id;const label=document.createElement('strong');label.textContent=datasetSpeciesLabel(r.id)+' · '+datasetAuthors[r.id];const count=document.createElement('span');count.textContent=r.total.toLocaleString()+' selected profiles · GABA-enriched selection · Unverified VP';row.append(label,count);section.append(row)}
+  out.append(section);
+ }
  const bars=document.createElement('div');bars.className='composition-bars';bars.dataset.compositionRows=JSON.stringify(rows);out.append(bars);
- const title=document.createElement('h3');title.textContent='Pooled cell composition';bars.append(title);
+ const title=document.createElement('h3');title.textContent='Region-selected cell composition';bars.append(title);
  const legend=document.createElement('div');legend.className='composition-legend';
  for(const c of classes.filter(c=>rows.some(r=>r.counts[c.id]>0))){const span=document.createElement('span');const sw=document.createElement('i');sw.style.background=c.color;span.append(sw,c.label);legend.append(span)}bars.append(legend);
  for(const r of rows){
@@ -648,18 +658,19 @@ function renderComposition(d,ids){
   else bar.textContent='No profiles in denominator';
   line.append(bar);bars.append(line);
  }
- const axis=document.createElement('div');axis.className='composition-axis';axis.innerHTML='<span></span><div><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>';bars.append(axis);
- const panel=document.createElement('div');panel.className='composition-samples sample-right-panel';out.append(panel);
+ if(!rows.length){const empty=document.createElement('p');empty.className='composition-note';empty.textContent='No region-selected dataset in the current selection.';bars.append(empty)}
+ if(rows.length){const axis=document.createElement('div');axis.className='composition-axis';axis.innerHTML='<span></span><div><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>';bars.append(axis);}
+ const panel=document.createElement('div');panel.className='composition-samples sample-right-panel';if(rows.length)out.append(panel);
  const selected=choices.find(c=>c.id===compositionOptions.cellClass),results=rows.map(r=>{const samples=r.samples.filter(s=>compositionDenominator(s)>0).map(s=>100*compositionNumerator(s,selected.id)/compositionDenominator(s));return {id:r.id,samples,...sampleCI(samples),reason:samples.length?'':'No labeled samples with denominator'}});
- drawSampleComparison(panel,selected.label,results,true);
+ if(rows.length)drawSampleComparison(panel,selected.label,results,true);
  const caution=document.createElement('p');caution.className='composition-note';caution.textContent='Dots = sample labels; diamond = equal-weight mean. Rat libraries are pooled; single-donor datasets have n=1. Unlabeled profiles contribute to pooled bars only. Sampling, assay and tissue boundaries can bias proportions.';panel.append(caution);
- const details=document.createElement('details');details.className='sample-data-details';const summary=document.createElement('summary');summary.textContent='Cell composition counts & sample data';details.append(summary);out.append(details);
+ const details=document.createElement('details');details.className='sample-data-details';const summary=document.createElement('summary');summary.textContent='Cell counts & sample data (excluded candidates: counts only)';details.append(summary);out.append(details);
  const exportRows=[];
- for(const r of rows)for(const x of [{...r,sample:'',level:'dataset'},...r.samples.map(s=>({...s,level:'sample'}))])for(const c of choices){
-  const n=compositionDenominator(x),count=compositionNumerator(x,c.id);exportRows.push({dataset:sampleComparisonLabels[r.id],dataset_id:r.id,anatomical_confidence:confidence(r.id),level:x.level,sample:x.sample,cell_class:c.label,cell_class_id:c.id,denominator:compositionOptions.denominator,selected_profiles:x.total,denominator_n:n,class_n:count,percent:n?100*count/n:'',annotation_scheme:'shared-'+VPVizCellClasses.version});
+ for(const r of allRows)for(const x of [{...r,sample:'',level:'dataset'},...r.samples.map(s=>({...s,level:'sample'}))])for(const c of choices){
+  const n=compositionDenominator(x),count=compositionNumerator(x,c.id);exportRows.push({dataset:sampleComparisonLabels[r.id],dataset_id:r.id,anatomical_confidence:confidence(r.id),sampling_scope:r.samplingScope,included_in_composition_chart:r.compositionComparable,level:x.level,sample:x.sample,cell_class:c.label,cell_class_id:c.id,denominator:compositionOptions.denominator,selected_profiles:x.total,denominator_n:n,class_n:count,percent:r.compositionComparable&&n?100*count/n:'',annotation_scheme:'shared-'+VPVizCellClasses.version});
  }
  const selectedRows=exportRows.filter(r=>r.cell_class_id===selected.id),keys=Object.keys(exportRows[0]||{});
- const tbl=document.createElement('table');tbl.innerHTML='<thead><tr><th>Dataset</th><th>Sample</th><th>Count</th><th>Denominator</th><th>%</th></tr></thead><tbody>'+selectedRows.map(r=>'<tr><td>'+esc(r.dataset)+'</td><td>'+esc(r.level==='dataset'?'Pooled':r.sample)+'</td><td>'+r.class_n+'</td><td>'+r.denominator_n+'</td><td>'+(r.percent===''?'N/A':r.percent.toFixed(2))+'</td></tr>').join('')+'</tbody>';details.append(tbl);
+ const tbl=document.createElement('table');tbl.innerHTML='<thead><tr><th>Dataset</th><th>Sampling</th><th>Sample</th><th>Count</th><th>Denominator</th><th>%</th></tr></thead><tbody>'+selectedRows.map(r=>'<tr><td>'+esc(r.dataset)+'</td><td>'+esc(r.sampling_scope)+'</td><td>'+esc(r.level==='dataset'?'Pooled':r.sample)+'</td><td>'+r.class_n+'</td><td>'+r.denominator_n+'</td><td>'+(r.percent===''?(r.included_in_composition_chart?'N/A':'Excluded'):r.percent.toFixed(2))+'</td></tr>').join('')+'</tbody>';details.append(tbl);
  const download=document.createElement('button');download.textContent='Download composition CSV';download.onclick=()=>{const q=x=>'"'+String(x??'').replace(/"/g,'""')+'"',csv=[keys.map(q).join(','),...exportRows.map(r=>keys.map(k=>q(r[k])).join(','))].join('\n'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download='VPViz-cell-composition.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};details.append(download);
 }
 async function crossPanelSummaries(d,ids,seq){
@@ -1278,6 +1289,7 @@ function syncDatasetPicker(preferred){
 function syncDatasetNote(d){
  $('experimentalNotice').hidden=!hasExperimental(d);
  const sources=d.parts?.map(p=>p.id)||[d.sourceDataset],reprocessed=sources.filter(id=>id?.startsWith('ottenheimer_'));
+ $('experimentalNotice').textContent='Experimental selection: candidate pallidal cells, not anatomically validated VP.'+(sources.some(inhibitorySelectionId)?' Inhibitory-selected datasets excluded from tissue composition. For gene comparisons, use matched cell classes; selection markers are biased.':'');
  const note=$('datasetNote');note.replaceChildren();const spatial=hasSpatial(d);$('datasetWarningButton').textContent=sources.some(experimentalId)?'⚠ Candidate pallidum':spatial?'⚠ Targeted panel':'⚠ Reprocessed';$('datasetWarning').hidden=!reprocessed.length&&!spatial&&!sources.some(experimentalId);$('datasetWarning').dataset.open='false';$('datasetWarningButton').setAttribute('aria-expanded','false');
  for(const id of sources.filter(fishId)){note.append(fishSpecs[id].note+' Library identifiers retained; donor identity unknown. ');const a=document.createElement('a');a.href=dataURL(id,'provenance.json');a.textContent='Selection and provenance';a.target='_blank';a.rel='noopener noreferrer';note.append(a,' ')}
  if(sources.includes(chickenId)){note.append('Chicken: 119 marker-selected inhibitory nuclei from 15-day-old telencephalon; Unverified VP. Selection biases marker expression; donor identity is unknown, so only pooled comparisons are supported. ');const a=document.createElement('a');a.href=dataURL(chickenId,'provenance.json');a.textContent='Selection and provenance';a.target='_blank';a.rel='noopener noreferrer';note.append(a,' ')}

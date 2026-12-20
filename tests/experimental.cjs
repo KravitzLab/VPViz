@@ -28,6 +28,18 @@ const engines=process.env.VPVIZ_LOCAL_CHROMIUM?[require('playwright').chromium]:
   assert.equal(await page.evaluate(async()=>Array.from(await values('GAD1')).filter(x=>x>0).length),95);
   assert(await page.evaluate(()=>data.cells.every(c=>getAnnotationInfo(c,data).id==='gaba'&&getAnnotationInfo(c,data).sourceLabel==='TEGABA11')));
   assert.equal(await page.evaluate(()=>VPVizCellClasses.classify({...data.cells[0],cluster:'Other cluster'},'hain_pogona').id),'unresolved');
+  assert.deepEqual(await page.evaluate(()=>sampleComparisonOrder.filter(inhibitorySelectionId)),['lamanna_lamprey','tibi_goldfish','pandey_zebrafish','hain_pogona','hecker_chicken']);
+  await page.getByRole('button',{name:'Cross-species',exact:true}).click();
+  await page.locator('#crossCompositionMode').click();
+  await page.locator('.composition-excluded-row[data-dataset="hain_pogona"]').waitFor();
+  assert.match(await page.locator('.composition-excluded').innerText(),/113 selected profiles/);
+  assert.equal(await page.locator('.composition-row').count(),0);
+  assert.equal(await page.locator('.composition-samples canvas').count(),0);
+  assert.equal(await page.locator('.composition-bars').evaluate(e=>JSON.parse(e.dataset.compositionRows).length),0);
+  await page.locator('.sample-data-details summary').click();
+  assert.match(await page.locator('.sample-data-details tbody').innerText(),/Excluded/);
+  await page.getByRole('button',{name:'UMAP',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelectorAll('#output canvas').length===2);
   // Verify cross-species display order and the actual canvas label, including unavailable rows.
   const display=await page.evaluate(()=>{
    const labels=[],original=CanvasRenderingContext2D.prototype.fillText;
