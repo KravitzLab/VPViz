@@ -27,3 +27,7 @@ Do not import the author Striatum label as a VP region, nor substitute neighbori
 4. Confirm expression units and orthology before converting to VPViz; label candidate tissue as unverified VP. Do not display a regional composition estimate until an all-cell spatial ROI exists.
 
 The metadata audit is not a new imported dataset, and no VP cell count is inferred.
+
+## Follow-up correction
+
+The [registered-coordinate follow-up](lamprey_spatial_review.md) supersedes the interpretation of `level1` as a cell class. The broad Tel label includes glia and vascular clusters, including within Striatum. The 131,509 number is the count of the literal level1 Non-neuron group, not the entire atlas's non-neuronal population. The earlier thalamic-landmark search also targets dorsal pallidal territory; the proposed VP homolog in the ventral lateral pallium requires a separate anatomical test.
