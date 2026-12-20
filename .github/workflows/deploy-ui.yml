@@ -2,7 +2,7 @@ name: Deploy lightweight VPViz interface
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/deploy-ui.yml', 'app.js', 'index.html', 'assets/**', 'docs/guide/**', 'tests/**', 'tools/remote_data.py', 'tools/classify_cosmetic.py', 'tools/prepare_marmoset_xenium.py', 'tools/prepare_mouse_merfish.py', 'tools/prepare_zhang_merfish.py', 'tools/prepare_discovery.py']
+    paths: ['.github/workflows/deploy-ui.yml', 'app.js', 'index.html', 'assets/**', 'docs/guide/**', 'tests/**', 'tools/remote_data.py', 'tools/classify_cosmetic.py', 'tools/prepare_marmoset_xenium.py', 'tools/prepare_human_merscope.py', 'tools/prepare_mouse_merfish.py', 'tools/prepare_zhang_merfish.py', 'tools/prepare_discovery.py']
 permissions:
   contents: read
   actions: read
@@ -14,7 +14,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
         with:
@@ -110,6 +110,22 @@ jobs:
           test -s site/zhang-data/zhang_mouse_merfish/anatomy.json
           test -s site/zhang-data/zhang_mouse_merfish/provenance.json
           test "$(du -sb site/zhang-data | cut -f1)" -lt 60000000
+      - name: Restore VP-only human MERSCOPE dataset
+        id: human-merscope-cache
+        uses: actions/cache@v4
+        with:
+          path: site/human-merscope-data
+          key: vpviz-human-merscope-20261101-${{ hashFiles('tools/prepare_human_merscope.py', 'tools/prepare_discovery.py') }}
+      - name: Prepare verified human MERSCOPE data
+        if: steps.human-merscope-cache.outputs.cache-hit != 'true'
+        run: |
+          python3 -m venv /tmp/vpviz-human-merscope-venv
+          /tmp/vpviz-human-merscope-venv/bin/pip install numpy pandas h5py scikit-learn umap-learn
+          OPENBLAS_NUM_THREADS=2 NUMBA_NUM_THREADS=2 /tmp/vpviz-human-merscope-venv/bin/python tools/prepare_human_merscope.py --source /tmp/vpviz-human-merscope-src --out site/human-merscope-data/hmba_human_merscope
+      - name: Check VP-only human MERSCOPE bundle
+        run: |
+          test -s site/human-merscope-data/hmba_human_merscope/provenance.json
+          test "$(du -sb site/human-merscope-data | cut -f1)" -lt 100000000
       - name: Verify archives are not deployed
         run: |
           for directory in axolotl-data pogona-data chicken-data fish-data; do test ! -e "site/$directory"; done
@@ -144,6 +160,7 @@ jobs:
           node tests/recompute-umap.cjs
           node tests/guide.cjs
           node tests/xenium.cjs
+          node tests/human-merscope.cjs
           node tests/merfish.cjs
           node tests/zhang.cjs
           node tests/experimental.cjs

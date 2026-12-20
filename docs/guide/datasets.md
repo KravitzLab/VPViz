@@ -1,6 +1,6 @@
 # Datasets and provenance
 
-Seven sequencing datasets and three spatial datasets from six papers. Sequencing profiles are nuclei from sampled tissue; spatial profiles are anatomically selected cells. Neither is an independent animal.
+Seven sequencing datasets and four spatial datasets. Sequencing profiles are nuclei from sampled tissue; spatial profiles are anatomically selected cells. Neither is an independent animal.
 
 ## Yang, Fang et al. · 2024
 
@@ -41,3 +41,9 @@ Raw source: [Allen Brain Cell Atlas](https://doi.org/10.1038/s41586-023-06812-z)
 ## Scope
 
 Only anatomically sourced mammalian VP datasets are available. Region assignments, source preprocessing, and targeted panel limitations still apply. Previously explored non-mammalian candidates are archived outside the deployed application; they are not VP evidence.
+
+## Allen HMBA human MERSCOPE
+
+The [Allen HMBA spatial transcriptomics release 20261101](https://alleninstitute.github.io/abc_atlas_access/descriptions/HMBA-Spatial-BG.html) contains a human targeted MERSCOPE panel. We select the intersection of the explicit `VeP` flag and `parcellation_term_symbol=VeP`, then apply the source `qc_pass` and require nonzero measured transcripts. The source annotations identify 70,814 cells; 47,047 pass source QC across three slab planes (H22.30.001.CX.17.Plane.03, .05 and .07). The one donor is a 50-year-old female. The measured panel contains 299 transcript genes; 15 negative-control features are excluded by source gene identifier. Raw matrix IDs and per-cell measured transcript totals match all 47,047 retained profiles exactly. Plane counts are 11,782, 19,332 and 15,933, respectively. Median detected genes: 27. DRD1 is detected in 5,106 cells and SLC17A6 in 1,441; DRD2, GAD1, GAD2 and INSR are not measured. GLP1R is measured. Source Group, Class, Subclass and Cluster labels and slab coordinates are retained; neurotransmitter classes are mapped from the original annotations rather than inferred from unmeasured genes.
+
+The region polygons were manually drawn using cell-type annotations, selected genes and segmentation stains. They are anatomical approximations, not registration to HOMBA or independent histological confirmation. The dataset is separate from the human Johansen HMBA single-nucleus dataset; donor overlap has not been established. Cells and planes do not constitute independent donor replication. Comparisons with sequencing are descriptive; detection sensitivity and panel-based normalization differ. Source files are checksum-pinned; the bundle is rebuilt and verified by GitHub Actions. Data are CC BY-NC 4.0.

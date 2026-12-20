@@ -13,7 +13,7 @@
   if(root)root.VPVizCellClasses=api;
 })(typeof globalThis==='object'?globalThis:this,function(){
   'use strict';
-  const version='1.2';
+  const version='1.3';
   const catalog=Object.freeze([
     ['gaba','GABAergic neurons','#E46C8B'],
     ['glut','Glutamatergic neurons','#4FA5E8'],
@@ -5644,12 +5644,12 @@
       const id=nonneuronal?(wmbCommittedPrecursors.has(match.key)?'opc':nonneuronal[1]):subclass==='045 OB-STR-CTX Inh IMN'?'immature':transmitterIds.get(transmitter);
       return id?result(id,'Allen published reference annotation',name+'; '+subclass+'. Original labels retained.',references.wmb):unresolved('No reviewed broad class for '+subclass);
     }
-    if(source==='hmba_marmoset_xenium'){
+    if(source==='hmba_marmoset_xenium'||source==='hmba_human_merscope'){
       // Explicit HMBA class/subclass labels, not marker-based retyping.
       const cls=cell.celltype,sub=cell.neuronal_celltype;
       const direct={'F M GABA':'gaba','CN MGE GABA':'gaba','CN LGE GABA':'gaba','CN CGE GABA':'gaba','Cx GABA':'gaba','F M Glut':'glut','CN GABA-Glut':'gaba_glut','M Dopa':'other_transmitter','Immune':'immune','Vascular':'vascular'};
       const id=cls==='Astro-Epen'?({'Astrocyte':'astro','Ependymal':'ependymal'}[sub]):cls==='OPC-Oligo'?({'Oligodendrocyte':'oligo','OPC':'opc','COP':'opc'}[sub]):sub==='CN Cholinergic GABA'&&cls==='CN MGE GABA'?'chol':direct[cls];
-      return id?result(id,'HMBA Xenium source class / subclass',cls+'; '+sub+'. Original group retained.',references.hmba):unresolved('No reviewed broad class for '+cls+' / '+sub);
+      return id?result(id,'HMBA spatial source class / subclass',cls+'; '+sub+'. Original group retained.',references.hmba):unresolved('No reviewed broad class for '+cls+' / '+sub);
     }
     const knownSource=sourceMaps.get(source);
     if(!knownSource)return unresolved('The source dataset is not covered by this version of the shared-class crosswalk.');
