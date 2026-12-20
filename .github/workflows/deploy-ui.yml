@@ -38,7 +38,7 @@ jobs:
       - name: Assemble lightweight interface
         run: |
           mkdir -p site
-          cp index.html app.js site/
+          cp index.html site/
           cp -R assets site/
           mkdir -p site/docs
           cp -R docs/guide site/docs/
@@ -62,6 +62,7 @@ jobs:
           cp app.js "site/app-$script_hash.js"
           sed -i "s|src=\"app.js\"|src=\"app-$script_hash.js\"|" site/index.html
           grep -q "app-$script_hash.js" site/index.html
+          du -sb site
           test "$(du -sb site | cut -f1)" -lt 1000000
       - name: Restore VP-only Xenium dataset
         id: xenium-cache
