@@ -74,8 +74,8 @@ const {engines}=require('./browser-engines.cjs');
   await page.goto(mixed.href);await page.reload();
   await page.waitForFunction(()=>document.querySelector('.compare-tile[data-species="hmba_human_merscope"][data-row="expression"]')?.textContent.includes('Not measured'),{},{timeout:120000});
   await page.getByRole('button',{name:'Violin',exact:true}).click();
-  await page.waitForFunction(()=>document.querySelector('.compact-violin')&&document.querySelector('#output table'));
-  assert.match(await page.locator('#output table').innerText(),/Not measured/);
+  await page.waitForFunction(()=>document.querySelector('.compact-violin')&&document.querySelector('#output table')?.textContent.includes('Not measured'));
+  assert.match(await page.locator('#output table').textContent(),/Not measured/);
   await page.getByRole('button',{name:'Dot plot',exact:true}).click();
   await page.locator('#multi').fill('DRD1,GAD2');await page.locator('#multi').press('Tab');
   await page.waitForFunction(()=>document.querySelector('#output table')?.textContent.includes('Not measured'));
@@ -84,6 +84,15 @@ const {engines}=require('./browser-engines.cjs');
   const sampleRows=await page.locator('canvas[data-sample-comparison]').evaluate(c=>JSON.parse(c.dataset.sampleComparison));
   assert.equal(sampleRows.find(r=>r.id==='hmba_human_merscope').reason,'Not measured');
   assert(sampleRows.find(r=>r.id==='mouse').samples.length);
+  // A valid gene with partial coverage is not a validation error.
+  assert.match(await page.locator('#geneWarning').textContent(),/Measured in 1 of 2 datasets/);
+  assert.notEqual(await page.locator('#gene').getAttribute('aria-invalid'),'true');
+  await page.locator('#gene').fill('drd2');await page.locator('#gene').press('Tab');
+  await page.waitForFunction(()=>document.querySelector('.sample-right-panel h3')?.textContent.toLowerCase().startsWith('drd2 ·')&&document.querySelector('canvas[data-sample-comparison]')?.dataset.sampleComparison.includes('Not measured'));
+  const drd2Rows=await page.locator('canvas[data-sample-comparison]').evaluate(c=>JSON.parse(c.dataset.sampleComparison));
+  assert.equal(drd2Rows.find(r=>r.id==='hmba_human_merscope').reason,'Not measured');
+  assert(drd2Rows.find(r=>r.id==='mouse').samples.length);
+  assert.notEqual(await page.locator('#gene').getAttribute('aria-invalid'),'true');
   assert.deepEqual(errors,[]);
   console.log(engine.name()+': Human MERSCOPE exact counts, spatial sections and dataset selection passed');
  }finally{await browser.close()}

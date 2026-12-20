@@ -2,7 +2,7 @@
 
 ![Illustrative sample comparison](figures/cross.svg)
 
-Pick a gene or panel above the plot. Panels show every gene separately; each axis extends to the largest sample percentage plus 10% (1% if all zero or unavailable). Unmeasured genes are marked “Not measured,” not zero. Only selected animal tiles are included. Small dots are samples; diamonds are their equal-weight means. Rat libraries count as one pooled sample.
+Pick a gene or panel above the plot. Panels show every gene separately; each axis extends to the largest sample percentage plus 10% (1% if all zero or unavailable). Genes measured by only some selected datasets still display available results; the gene field indicates the coverage. Unmeasured genes are marked “Not measured,” not zero. Only selected animal tiles are included. Small dots are samples; diamonds are their equal-weight means. Rat libraries count as one pooled sample.
 
 ## Cell composition
 
