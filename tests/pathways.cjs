@@ -1,0 +1,16 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),zlib=require('node:zlib');
+const P=require('../assets/pathways.js');
+const lib=P.parseGMT(zlib.gunzipSync(fs.readFileSync('pathways/Reactome-v99.gmt.gz')).toString());
+assert.equal(lib.length,2888);assert(lib.some(p=>p.name==='Insulin receptor signalling cascade'&&p.genes.includes('INSR')));assert(lib.every(p=>new Set(p.genes).size===p.genes.length));
+assert.throws(()=>P.parseGMT('x\tinvalid\tA'),/Invalid/);
+const rows=[{gene:'A',r:-1,values:[{id:'x'},{id:'y'}],points:[{species:'mouse',y:2},{species:'human',y:1}]},{gene:'B',r:0,values:[{id:'y'},{id:'x'}],points:[{species:'mouse',y:1},{species:'human',y:2}]},{gene:'C',r:1,values:[{id:'x'},{id:'y'}],points:[{species:'mouse',y:0},{species:'human',y:4}]},{gene:'D',r:1,values:[{id:'z'}],points:[{species:'mouse',y:9}]},{gene:'E',r:.3,values:[{id:'q'}],points:[{species:'mouse',y:7}]},{gene:'F',r:.3,values:[{id:'q'}],points:[{species:'mouse',y:1}]}];
+const c=P.coverageScores(rows),near=(a,b)=>assert(Math.abs(a-b)<1e-12);
+near(c.get('A').score,-2/3);near(c.get('B').score,0);near(c.get('C').score,2/3);near(c.get('D').score,0);near(c.get('E').score,0);near(c.get('F').score,0);
+const sets=[{id:'up',name:'Up',genes:['b','C','C','notmeasured'],source:'test'},{id:'down',name:'Down',genes:['A'],source:'test'},{id:'dupe',name:'Up duplicate',genes:['B','C'],source:'test'},{id:'missing',name:'Missing',genes:['Q'],source:'test'},{id:'low',name:'Low coverage',genes:['A','Q','W','X','Y','Z'],source:'test'}];
+const paths=P.rankPathways(rows,sets,{minGenes:1,observed:rows}),up=paths.find(p=>p.id==='up');
+assert.equal(paths.length,3);assert.equal(up.n,2);assert.equal(up.total,3);near(up.meanR,.5);near(up.score,1/3);near(up.observedR,.5);assert.equal(up.observedN,2);
+const profile=P.pathwayProfile(up,['mouse','human']);assert.equal(profile.n,2);near(profile.points[0].z,-1);near(profile.points[1].z,1);
+const missing=P.pathwayProfile(up,['mouse','rat']);assert.equal(missing.n,0);assert.equal(missing.points[1].z,null);
+assert.equal(P.nonredundant(paths,.7).length,2);
+console.log('Reactome v99 library, coverage-matched rank ties, missingness, overlap and fixed-membership pathway profiles passed');

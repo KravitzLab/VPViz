@@ -464,6 +464,12 @@ function showResults(root,rows,metric,options,comparison={}){
  const nav=document.createElement('div');nav.className='cross-discovery-controls';root.append(nav);
  const previous=document.createElement('button'),next=document.createElement('button'),pageLabel=document.createElement('span'),download=document.createElement('button');
  previous.textContent='Previous';next.textContent='Next';download.textContent='Download hits CSV';nav.append(previous,pageLabel,next,download);root.append(detail);
+ if(comparison.sources&&typeof VPVizPathways!=='undefined'){
+  const pathwayHost=document.createElement('div');root.insertBefore(pathwayHost,controls);
+  const species=[...new Set(comparison.sources.map(s=>s.species))].sort((a,b)=>axisValue(a,'brainMass')-axisValue(b,'brainMass'));
+  const panels=[...document.getElementById('panel').options].filter(o=>o.value).map(o=>({id:'panel:'+o.value,name:o.textContent,genes:o.value.split(','),source:'VPViz panel'}));
+  VPVizPathways.render(pathwayHost,rows,observedRows||rows,panels,row=>{showGene(row);detail.scrollIntoView({block:'nearest',behavior:'smooth'})},{scope:options.scope,species});
+ }
  let page=0,chosen=null,hits=[],detailGeneration=0;
  function showGene(row){
   const token=++detailGeneration;chosen=row?.gene||null;detail.replaceChildren();if(!row)return;
