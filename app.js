@@ -826,17 +826,27 @@ function expressionRange(max){
  state.update=(low,high)=>{if(state.low===low&&state.high===high)return;state.low=low;state.high=high;for(const listener of state.listeners)listener.sync();if(!state.frame)state.frame=requestAnimationFrame(()=>{state.frame=0;for(const listener of state.listeners)listener.paint()})};
  return state;
 }
-function expressionRangeControl(legend,state,paint){
+function expressionRangeControl(legend,state,paint,{dot=false}={}){
  const lowLabel=document.createElement('span'),highLabel=document.createElement('span');lowLabel.className=highLabel.className='scale-label';
  legend.classList.add('horizontal-expression-legend');
- const scale=document.createElement('span');scale.className='scale expression-range';scale.title='Drag either handle to change the color range. Values outside the range use the nearest endpoint color. Zero counts remain gray.';
+ const scale=document.createElement('span');scale.className='scale expression-range';scale.title='Drag either handle to change the color range. Values outside the range use the nearest endpoint color. '+(dot?'Dot size and detection are unchanged.':'Zero counts remain gray.');
  const gradient=document.createElement('span');gradient.className='range-gradient';gradient.style.background='linear-gradient(to right,'+Array.from({length:17},(_,j)=>color(j/16,0,1)).join(',')+')';scale.append(gradient);
  const inputs=['Minimum','Maximum'].map((name,i)=>{const el=document.createElement('input');el.type='range';el.min='0';el.max='1000';el.step='1';el.className=i?'range-max':'range-min';el.setAttribute('aria-label',name+' expression color limit');el.disabled=state.max===0;scale.append(el);return el});
  const reset=document.createElement('button');reset.type='button';reset.className='range-reset';reset.textContent='↺';reset.title='Reset expression range';reset.setAttribute('aria-label','Reset expression range');reset.onclick=()=>state.update(0,1000);reset.disabled=state.max===0;
- const note=document.createElement('small');note.className='expression-axis-label';note.textContent='Expression';note.title='log1p(CP10K): log-normalized counts per 10,000. Zero counts are gray.';
+ const note=document.createElement('small');note.className='expression-axis-label';note.textContent=dot?'Mean expression':'Expression';note.title=dot?'Mean expression including zeros; source-normalized units. Color limits do not affect detection, data or CSV.':'log1p(CP10K): log-normalized counts per 10,000. Zero counts are gray.';
  const sync=()=>{inputs[0].value=String(state.low);inputs[1].value=String(state.high);const low=state.max*state.low/1000,high=state.max*state.high/1000;lowLabel.textContent=low.toFixed(2);highLabel.textContent=high.toFixed(2);inputs[0].setAttribute('aria-valuetext',low.toFixed(3));inputs[1].setAttribute('aria-valuetext',high.toFixed(3));gradient.style.left=(state.low/10)+'%';gradient.style.right=(100-state.high/10)+'%';legend.dataset.low=String(low);legend.dataset.high=String(high)};
  inputs[0].oninput=()=>state.update(Math.min(Number(inputs[0].value),state.high-1),state.high);
  inputs[1].oninput=()=>state.update(state.low,Math.max(Number(inputs[1].value),state.low+1));
+ if(dot){
+  // The native thumbs support keyboard/touch; clicking the track moves the
+  // nearest endpoint and dragging the track continues to move that endpoint.
+  let drag=null;
+  const position=e=>{const r=scale.getBoundingClientRect();return Math.round(1000*Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)))};
+  const move=e=>{const x=position(e);if(drag?.end===0)state.update(Math.min(x,state.high-1),state.high);else if(drag?.end===1)state.update(state.low,Math.max(x,state.low+1))};
+  scale.addEventListener('pointerdown',e=>{if(e.target.tagName==='INPUT'||!state.max||e.button!==0)return;const x=position(e);drag={id:e.pointerId,end:Math.abs(x-state.low)<=Math.abs(x-state.high)?0:1};scale.setPointerCapture(e.pointerId);move(e);e.preventDefault()});
+  scale.addEventListener('pointermove',e=>{if(drag?.id===e.pointerId)move(e)});
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])scale.addEventListener(type,e=>{if(drag?.id===e.pointerId)drag=null});
+ }
  state.listeners.push({sync,paint});sync();legend.append(note,lowLabel,scale,highLabel,reset);
 }
 function expressionPlot(c,d,ids,genes,vectors,lo,hi,range=expressionRange(hi),sharedLegend=null){
@@ -1073,18 +1083,21 @@ function emptyComparison(pop,title){
 function dotPlot(groups,by,genes,vs){
  const populations=plotPopulations(groups,by),allGroups=populations.flatMap(p=>p.groups);
  const rows=allGroups.flatMap(group=>genes.map((gene,j)=>{const a=by.get(group),eligible=a?measuredIndices(a,[vs[j]]):[];return annotationSummary(eligible.length?{group,gene,...summarize(eligible,vs[j]),status:''}:{group,gene,n:0,mean:'',pct:'',status:a?'Not measured':'No assigned nuclei'})}));
- let max=0;for(const r of rows)max=Math.max(max,r.mean);
- const key=document.createElement('div');key.className='compact-chart-key';key.innerHTML='<span>Detection: <i class="dot-key-small"></i> 25% <i class="dot-key-large"></i> 100%</span><span>Mean expression: 0 <i class="dot-key-scale"></i> '+max.toFixed(2)+'</span>'+'<span>— No assigned nuclei / not measured</span>';out.prepend(key);key.dataset.max=String(max);key.querySelector('.dot-key-scale').style.background='linear-gradient(to right,'+Array.from({length:17},(_,i)=>color(i/16,0,1)).join(',')+')';
+ let max=0;for(const r of rows)if(Number.isFinite(r.mean))max=Math.max(max,r.mean);
+ const key=document.createElement('div');key.className='compact-chart-key';key.innerHTML='<span>Detection: <i class="dot-key-small"></i> 25% <i class="dot-key-large"></i> 100%</span><span>— No assigned nuclei / not measured</span><span>Color scales start shared; adjust per dataset.</span>';out.prepend(key);key.dataset.max=String(max);
  for(const pop of populations){
   if(!pop.groups.length){emptyComparison(pop,'Dot plot');continue}
   const compact=!!pop.name,left=190,dx=36,dy=useSharedClasses()?21:compact?15:17,top=Math.max(44,Math.min(120,Math.ceil(Math.max(...genes.map(g=>g.length))*5.5))),width=left+genes.length*dx+16,height=top+pop.groups.length*dy+10;
-  const c=compactCanvas(pop.name?pop.name+' · Dot plot':'Dot plot','Dot area = fraction of selected nuclei detected. Color = mean expression including zeros; shared across species. See dataset normalization notes.',width,height,'compact-dot',pop.parent);c.dataset.colorMax=String(max);
+  const c=compactCanvas(pop.name?pop.name+' · Dot plot':'Dot plot','Dot area = fraction of selected nuclei detected. Color = mean expression including zeros; adjustable limits per dataset. See dataset normalization notes.',width,height,'compact-dot',pop.parent);c.dataset.colorMax=String(max);
   c.dataset.groupLabels=JSON.stringify(pop.groups.map(group=>plotLabel(group,pop)));
-  const ctx=c.getContext('2d');ctx.font=(compact&&!useSharedClasses()?'10':'11')+'px system-ui';ctx.fillStyle=getComputedStyle(document.body).color;
+  const range=expressionRange(max),ctx=c.getContext('2d'),gi=new Map(pop.groups.map((g,i)=>[g,i])),gj=new Map(genes.map((g,i)=>[g,i])),localRows=rows.filter(r=>gi.has(r.group));
+  const draw=()=>{ctx.clearRect(0,0,c.width,c.height);const low=range.max*range.low/1000,high=range.max*range.high/1000;c.dataset.colorMin=String(low);c.dataset.colorMax=String(high);ctx.font=(compact&&!useSharedClasses()?'10':'11')+'px system-ui';ctx.fillStyle=getComputedStyle(document.body).color;
   genes.forEach((g,j)=>{ctx.save();ctx.translate(left+(j+.5)*dx,top-7);ctx.rotate(-Math.PI/3);ctx.textAlign='left';ctx.fillText(g,0,0);ctx.restore()});
   pop.groups.forEach((g,i)=>{ctx.textAlign='left';ctx.fillText(plotTickLabel(g,pop),5,top+(i+.5)*dy+4,left-10);if(!by.has(g)){ctx.textAlign='center';genes.forEach((_,j)=>ctx.fillText('—',left+(j+.5)*dx,top+(i+.5)*dy+4))}});
-  const gi=new Map(pop.groups.map((g,i)=>[g,i])),gj=new Map(genes.map((g,i)=>[g,i]));
-  for(const r of rows){if(!gi.has(r.group))continue;if(r.status==='Not measured'){ctx.fillStyle=getComputedStyle(document.body).color;ctx.textAlign='center';ctx.fillText('—',left+(gj.get(r.gene)+.5)*dx,top+(gi.get(r.group)+.5)*dy+4);continue}if(!r.pct)continue;ctx.fillStyle=color(r.mean,0,max);ctx.beginPath();ctx.arc(left+(gj.get(r.gene)+.5)*dx,top+(gi.get(r.group)+.5)*dy,(compact?6:7)*Math.sqrt(r.pct/100),0,Math.PI*2);ctx.fill()}
+  for(const r of localRows){if(r.status==='Not measured'){ctx.fillStyle=getComputedStyle(document.body).color;ctx.textAlign='center';ctx.fillText('—',left+(gj.get(r.gene)+.5)*dx,top+(gi.get(r.group)+.5)*dy+4);continue}if(!r.pct)continue;ctx.fillStyle=color(r.mean,low,high);ctx.beginPath();ctx.arc(left+(gj.get(r.gene)+.5)*dx,top+(gi.get(r.group)+.5)*dy,(compact?6:7)*Math.sqrt(r.pct/100),0,Math.PI*2);ctx.fill()}
+  };
+  const legend=document.createElement('div');legend.className='gene-legend dot-expression-range';legend.setAttribute('aria-label',(pop.name||sampleComparisonLabels[data.sourceDataset]||'Dataset')+' mean expression color scale');c.before(legend);
+  expressionRangeControl(legend,range,draw,{dot:true});draw();
  }
  compactPlotTable(rows);
 }
