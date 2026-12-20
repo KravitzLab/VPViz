@@ -204,6 +204,18 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    assert(await page.locator('#settingsDrawer').isVisible());
    assert.equal(await page.locator('#openSettings').getAttribute('aria-expanded'),'true');
    assert.equal(await page.locator('#experimentalDatasets').count(),0);
+   await page.locator('#openLicense').click();
+   assert(await page.locator('#licenseDialog').isVisible());
+   assert.match(await page.locator('#licenseDialog').innerText(),/not a commercial product/);
+   assert.match(await page.locator('#licenseDialog').innerText(),/GPLv3/);
+   assert.match(await page.locator('#licenseDialog').innerText(),/Data terms not independently verified/);
+   assert.equal(await page.locator('#licenseDialog a[href$="/LICENSE"]').count(),1);
+   await page.keyboard.press('Escape');
+   await page.waitForFunction(()=>!document.querySelector('#licenseDialog').open&&document.activeElement.id==='openLicense');
+   assert(await page.locator('#settingsDrawer').isVisible());
+   await page.locator('#openLicense').click();
+   await page.locator('#closeLicense').click();
+   await page.waitForFunction(()=>!document.querySelector('#licenseDialog').open&&document.activeElement.id==='openLicense');
    assert(await page.locator('#usageConsent').isVisible());
    assert(await page.locator('#usageConsent').isDisabled()); // localhost only
    assert.match(await page.locator('#usageDescription').innerText(),/No genes, dataset selections, plots or analysis results/);

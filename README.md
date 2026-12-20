@@ -2,6 +2,12 @@
 
 [Launch VPViz](https://kravitzlab.github.io/VPViz/) — a browser-based explorer for ventral pallidum single-nucleus RNA-seq datasets.
 
+## License and research use
+
+VPViz was developed for internal academic research in the Kravitz Lab at Washington University in St. Louis and is shared publicly to support scientific research. It is not a commercial product or a clinical tool.
+
+The software is licensed under [GPLv3](LICENSE), which permits commercial as well as noncommercial use of the software subject to its terms. Third-party data are not relicensed under GPLv3. See **Settings → License & research use** in VPViz for dataset-specific terms and source links. Retain attribution, cite original sources and disclose changes when sharing data or adaptations. Allen/HMBA CC BY-NC 4.0 data require separate permission for commercial use unless otherwise legally permitted. Ottenheimer's article is CC BY-NC 4.0, but the separate terms for deposited data have not been independently verified; consult the data providers before redistribution or commercial reuse.
+
 ## Data
 
 Study: [Science Advances, doi:10.1126/sciadv.adq6017](https://doi.org/10.1126/sciadv.adq6017). Source files: [GEO GSE277465](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE277465) and [associated data deposit](https://doi.org/10.17632/fyz3cn8r32.3) (CC BY 4.0).
