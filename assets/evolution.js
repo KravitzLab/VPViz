@@ -117,8 +117,30 @@ function rarefiedDetection(count,total,depth){
  else{for(let i=0;i<depth;i++)log+=Math.log1p(-count/(total-i))}
  return -Math.expm1(log);
 }
-function depthSelection(s,depth){
- return {...s,originalN:s.selected.length,selected:s.selected.filter(i=>Number.isInteger(s.source.totals?.[i])&&s.source.totals[i]>=depth)};
+function countFromNormalized(value,total){
+ const x=Math.expm1(value)*total/10000,count=Math.round(x);
+ if(!Number.isInteger(total)||total<0||!Number.isFinite(x)||Math.abs(x-count)>1e-5||count<0||count>total)throw Error('Cannot recover integer molecule counts.');
+ return count;
+}
+const sharedDepthCache=new WeakMap();
+async function sharedPanelTotals(s,keys,progress,current){
+ if(!keys.length||keys.length>1000)throw Error('Shared-panel depth matching requires 1–1,000 common measured symbols. Select a targeted assay or use transcriptome depth matching.');
+ const signature=JSON.stringify([...keys].sort()),cached=sharedDepthCache.get(s.source);
+ if(cached?.key===signature)return cached.totals;
+ const totals=new Float64Array(s.source.cells.length),n=keys.length;
+ for(let start=0;start<n;start+=4){
+  if(!current())throw Error('Scan cancelled');
+  const batch=keys.slice(start,start+4);
+  const vectors=await Promise.all(batch.map(g=>{const i=s.lookup.get(g);if(!(i>=0))throw Error('Reference symbol not measured: '+g);return decodeGene(s.source,i,s.id)}));
+  if(!current())throw Error('Scan cancelled');
+  for(const v of vectors)for(let i=0;i<totals.length;i++)totals[i]+=countFromNormalized(v[i],s.source.totals[i]);
+  progress(Math.min(start+batch.length,n),n);
+ }
+ if(totals.some((n,i)=>n>s.source.totals[i]))throw Error('Shared-panel counts exceed source molecule totals.');
+ sharedDepthCache.set(s.source,{key:signature,totals});return totals;
+}
+function depthSelection(s,depth,totals=s.source.totals){
+ return {...s,depthTotals:totals,originalN:s.selected.length,selected:s.selected.filter(i=>Number.isInteger(totals?.[i])&&totals[i]>=depth)};
 }
 async function depthSummaries(s,genes,depth,progress,current){
  const n=s.source.genes.length,det=new Float64Array(n),rawDet=new Float64Array(n),sum=new Float64Array(n),available=genes.map(g=>s.lookup.get(g)).filter(i=>i>=0);
@@ -127,8 +149,7 @@ async function depthSummaries(s,genes,depth,progress,current){
   await Promise.all(available.slice(start,start+6).map(async i=>{
    const values=await decodeGene(s.source,i,s.id);
    for(const k of s.selected){
-    const total=s.source.totals[k],x=Math.expm1(values[k])*total/10000,count=Math.round(x);
-    if(!Number.isFinite(x)||Math.abs(x-count)>1e-5||count<0||count>total)throw Error('Cannot recover integer molecule counts from '+sampleComparisonLabels[s.id]);
+    const count=countFromNormalized(values[k],s.source.totals[k]),total=s.depthTotals?.[k]??s.source.totals[k];
     if(count){rawDet[i]++;det[i]+=rarefiedDetection(count,total,depth)}
    }
   }));progress(Math.min(start+6,available.length),available.length);
@@ -170,7 +191,7 @@ function drawHistogram(parent,rows,cut,direction,maxCount=0){
  ctx.strokeStyle='#a99af2';ctx.setLineDash([4,3]);for(const v of direction==='both'?[-cut,cut]:[direction==='negative'?-cut:cut]){ctx.beginPath();ctx.moveTo(x(v),t);ctx.lineTo(x(v),b);ctx.stroke()}ctx.setLineDash([]);
 }
 function scatter(parent,row,metric,normalization='observed'){
- const unit=normalization==='background'?'Fold of shared gene mean':normalization==='depth'?'Expected detected profiles (%)':metric==='mean'?'Mean log1p(CP10K)':'Detected profiles (%)';
+ const unit=normalization==='background'?'Fold of shared gene mean':['depth','panelDepth'].includes(normalization)?'Expected detected profiles (%)':metric==='mean'?'Mean log1p(CP10K)':'Detected profiles (%)';
  const {c,ctx,fg}=canvas(parent,720,280,row.gene+' · '+unit+' by species rank; Pearson R '+row.r.toFixed(3));
  c.dataset.points=JSON.stringify(row.points);
  const l=64,r=688,t=20,b=222,lim=Math.max(0.001,...row.values.map(v=>v.value))*1.12,x=v=>l+35+(v-1)*(r-l-70)/3,y=v=>b-v*(b-t)/lim;
@@ -206,12 +227,12 @@ function geneAnnotation(gene,target){
 function renderQC(host,sources,summaries,shared,factors,metric,normalization,target){
  host.replaceChildren();host.hidden=false;
  const title=document.createElement('summary');title.textContent='Dataset QC & shared background';host.append(title);
- const note=document.createElement('p');note.textContent=shared.length.toLocaleString()+' common unambiguous measured symbols (not verified orthologs). Background uses their arithmetic mean, independent of the gene panel. Targeted assays can give a biased reference set; use Sequencing only for transcriptome-wide interpretation. Total molecules are assay-specific; they are not absolute cellular RNA.'+(normalization==='depth'?' QC describes profiles retained at '+target+' molecules or more.':'');host.append(note);
+ const note=document.createElement('p');note.textContent=shared.length.toLocaleString()+' common unambiguous measured symbols (not verified orthologs). Background uses their arithmetic mean, independent of the gene panel. Targeted assays can give a biased reference set; use Sequencing only for transcriptome-wide interpretation. Total molecules are assay-specific; they are not absolute cellular RNA.'+(['depth','panelDepth'].includes(normalization)?' QC describes profiles retained at '+target+' '+(normalization==='panelDepth'?'shared-panel ':'')+'molecules or more.':'');host.append(note);
  const wrap=document.createElement('div');wrap.style.overflowX='auto';const table=document.createElement('table');wrap.append(table);host.append(wrap);
- const head=table.createTHead().insertRow();for(const text of ['Dataset','Profiles used','Median molecules','Genes/profile (mean)','Shared detection (%)',...(factors?['Background mean']:[])]){const th=document.createElement('th');th.textContent=text;head.append(th)}
+ const head=table.createTHead().insertRow();for(const text of ['Dataset','Profiles used',normalization==='panelDepth'?'Median panel molecules':'Median molecules','Genes/profile (mean)','Shared detection (%)',...(factors?['Background mean']:[])]){const th=document.createElement('th');th.textContent=text;head.append(th)}
  const body=table.createTBody();
  for(let i=0;i<sources.length;i++){
-  const s=sources[i],p=summaries[i],totals=s.selected.map(k=>s.source.totals?.[k]).filter(x=>Number.isFinite(x)).sort((a,b)=>a-b),mid=Math.floor(totals.length/2),median=totals.length?(totals.length%2?totals[mid]:(totals[mid-1]+totals[mid])/2):null;
+  const s=sources[i],p=summaries[i],totals=s.selected.map(k=>(s.depthTotals||s.source.totals)?.[k]).filter(x=>Number.isFinite(x)).sort((a,b)=>a-b),mid=Math.floor(totals.length/2),median=totals.length?(totals.length%2?totals[mid]:(totals[mid-1]+totals[mid])/2):null;
   const detected=p.complete&&p.n?p.det.reduce((a,b)=>a+b,0)/p.n:null;
   const common=p.complete&&p.n&&shared.length?100*mean(shared.map(g=>p.det[s.lookup.get(g)]/p.n)):null;
   const values=[sampleComparisonLabels[s.id],p.n.toLocaleString()+(s.originalN!=null?' / '+s.originalN.toLocaleString():''),median==null?'—':median.toLocaleString(undefined,{maximumFractionDigits:1}),detected==null?'—':detected.toFixed(1),common==null?'—':common.toFixed(2),...(factors?[factors[i].toPrecision(4)]:[])];
@@ -235,8 +256,9 @@ function render(panel,d,ids,seq,options){
  const custom=add('Gene symbols','cross-custom',document.createElement('input'));custom.value=options.custom;custom.placeholder='INSR, GLP1R, DRD2';
  const assay=sel('Assays','cross-assay',[['All selected assays','all'],['Sequencing only','seq']],options.assay);
  const metric=sel('Expression','cross-metric',[['Detection (% profiles)','detection'],['Mean log1p(CP10K)','mean']],options.metric);
- const norm=sel('Normalization','cross-normalization',[['Background-adjusted','background'],['Observed expression','observed'],['Depth-matched detection','depth']],options.normalization);
+ const norm=sel('Normalization','cross-normalization',[['Background-adjusted','background'],['Observed expression','observed'],['Transcriptome depth matching','depth'],['Shared-panel depth matching','panelDepth']],options.normalization);
  const depth=add('Molecules per profile','cross-depth',document.createElement('input'));depth.type='number';depth.min='100';depth.max='10000';depth.step='100';depth.value=options.depth||'1000';
+ const panelDepth=add('Shared-panel molecules per profile','cross-panelDepth',document.createElement('input'));panelDepth.type='number';panelDepth.min='1';panelDepth.max='10000';panelDepth.step='1';panelDepth.value=options.panelDepth||'20';
  const min=sel('Minimum species','cross-minSpecies',[['4 species','4'],['5 species','5'],['6 species','6'],['3 species','3']],options.minSpecies);
  const floor=add('Min. detection in any dataset (%)','cross-floor',document.createElement('input'));floor.type='number';floor.min='0';floor.max='100';floor.step='.1';floor.value=options.floor;
  const run=document.createElement('button');run.id='evolution-run';run.textContent='Scan genes';controls.append(run);
@@ -253,50 +275,52 @@ function render(panel,d,ids,seq,options){
  const whole=selected=>selected.every(s=>s.selected.length===s.source.cells.length);
  function sync(){
   custom.parentElement.hidden=scope.value!=='custom';
-  if(norm.value==='depth'){metric.value='detection';metric.disabled=true}else metric.disabled=false;
-  depth.parentElement.hidden=norm.value!=='depth';
+  if(['depth','panelDepth'].includes(norm.value)){metric.value='detection';metric.disabled=true}else metric.disabled=false;
+  depth.parentElement.hidden=norm.value!=='depth';panelDepth.parentElement.hidden=norm.value!=='panelDepth';
   if(metric.value==='mean'||norm.value==='depth'){assay.value='seq';assay.disabled=true}else assay.disabled=false;
-  for(const [key,el] of Object.entries({scope,population,custom,assay,metric,normalization:norm,depth,minSpecies:min,floor}))options[key]=el.value;
+  for(const [key,el] of Object.entries({scope,population,custom,assay,metric,normalization:norm,depth,panelDepth,minSpecies:min,floor}))options[key]=el.value;
   const selected=sources(),species=[...new Set(selected.map(s=>s.species))],enough=species.length>=Number(min.value)&&new Set(species.map(s=>order[s])).size>=3;
   let blocked='';
-  if(enough&&population.value==='slice'&&(['genome','shared'].includes(scope.value)||norm.value==='background')&&!whole(selected)&&norm.value!=='depth'){
+  if(enough&&population.value==='slice'&&(['genome','shared'].includes(scope.value)||norm.value==='background')&&!whole(selected)&&!['depth','panelDepth'].includes(norm.value)){
    try{selected.forEach(fullClusters)}catch(err){blocked=norm.value==='background'?'Background adjustment requires complete original clusters. Use Whole selected datasets or Observed / Depth-matched expression for a partial slice.':err.message}
   }
-  if(norm.value==='depth'&&['genome','shared'].includes(scope.value))blocked='Depth matching requires a gene panel or Custom genes; genome-wide counts are not precomputed.';
+  if(norm.value==='depth'&&['genome','shared'].includes(scope.value))blocked='Transcriptome depth matching requires a gene panel or Custom genes; genome-wide counts are not precomputed.';
+  if(norm.value==='panelDepth'&&enough){const n=commonBackground(selected).length;if(!n||n>1000)blocked='Shared-panel matching requires 1–1,000 common genes. Include a targeted assay, or choose transcriptome depth matching.'}
   if(norm.value==='background'&&enough&&commonBackground(selected).length<30)blocked='Fewer than 30 shared gene symbols. Use sequencing only, fewer datasets, or Observed expression.';
   run.disabled=busy||!enough||!!blocked;cancel.hidden=!busy;
-  run.textContent=whole(selected)&&norm.value!=='depth'?'Refresh histogram':'Scan genes';
-  method.textContent='Order: rodents = 1, marmoset = 2, macaque/baboon = 3, human = 4. Pooled profiles within dataset; equal dataset weight within species. Unmeasured/ambiguous symbols excluded, never zero. At least 3 order levels and the chosen species minimum required. Whole selected datasets ignores all cell filters, including sample, sex and gene detection. Current cell slice respects them. All-gene and background-adjusted slice scans require complete original clusters. Observed and depth-matched panels/custom genes support partial clusters. Background adjustment divides by the mean over the same unambiguous measured symbols in every selected dataset (not verified orthologs or absolute RNA). Depth matching uses exact expected detection after sampling the chosen molecule count without replacement; profiles below that count are excluded. The observed comparison uses the same retained profiles. Neither approach removes all study, assay or cell-composition effects. Assay, study, anatomy and cell composition may confound trends; no significance or phylogenetic inference.';
+  run.textContent=whole(selected)&&!['depth','panelDepth'].includes(norm.value)?'Refresh histogram':'Scan genes';
+  method.textContent='Order: rodents = 1, marmoset = 2, macaque/baboon = 3, human = 4. Pooled profiles within dataset; equal dataset weight within species. Unmeasured/ambiguous symbols excluded, never zero. At least 3 order levels and the chosen species minimum required. Whole selected datasets ignores all cell filters, including sample, sex and gene detection. Current cell slice respects them. All-gene and background-adjusted slice scans require complete original clusters. Observed and depth-matched panels/custom genes support partial clusters. Background adjustment divides by the mean over the same unambiguous measured symbols in every selected dataset (not verified orthologs or absolute RNA). Depth matching uses exact expected detection after sampling the chosen molecule count without replacement; profiles below that count are excluded. Shared-panel mode counts only identical measured symbols, excludes genes outside that panel and includes spatial assays; maximum 1,000 shared symbols. The observed comparison uses the same retained profiles. Neither approach removes all study, assay or cell-composition effects. Assay, study, anatomy and cell composition may confound trends; no significance or phylogenetic inference.';
   if(!enough&&!busy)progress.textContent='Select more species spanning at least 3 order levels ('+species.length+' species selected).';
   if(blocked&&!busy)progress.textContent=blocked;
   return enough&&!blocked;
  }
  function reset(){
   generation++;busy=false;clearTimeout(autoTimer);meter.hidden=true;progress.textContent='';results.replaceChildren();qc.replaceChildren();qc.hidden=true;
-  if(sync()&&scope.value!=='custom'&&whole(sources())&&norm.value!=='depth')autoTimer=setTimeout(()=>scan(true),100);
+  if(sync()&&scope.value!=='custom'&&whole(sources())&&!['depth','panelDepth'].includes(norm.value))autoTimer=setTimeout(()=>scan(true),100);
   else if(!run.disabled)progress.textContent='Ready · '+sources().length+' datasets · '+(population.value==='whole'?'Whole selected datasets (cell filters ignored)':'Current cell slice')+'. Select '+run.textContent+'.';
  }
- for(const el of [scope,population,assay,metric,norm,depth,min,floor])el.onchange=reset;custom.oninput=()=>{options.custom=custom.value;if(scope.value==='custom')reset()};
+ for(const el of [scope,population,assay,metric,depth,panelDepth,min,floor])el.onchange=reset;norm.onchange=()=>{if(norm.value==='panelDepth')assay.value='all';reset()};custom.oninput=()=>{options.custom=custom.value;if(scope.value==='custom')reset()};
  cancel.onclick=()=>{generation++;clearTimeout(autoTimer);busy=false;meter.hidden=true;sync();progress.textContent='Scan cancelled. Select '+run.textContent+' to try again.'};
  async function scan(automatic=false){
   if(!section.isConnected||seq!==epoch||!sync()||busy)return;
   clearTimeout(autoTimer);
   const token=++generation;busy=true;sync();results.replaceChildren();qc.replaceChildren();qc.hidden=true;const current=()=>token===generation&&seq===epoch&&section.isConnected;
-  let selected=sources();const normalization=norm.value,target=Math.max(100,Math.min(10000,Math.round(Number(depth.value)||1000))),minSpecies=Number(min.value),measurement=metric.value,threshold=Math.max(0,Math.min(100,Number(floor.value)||0)),fast=whole(selected)&&normalization!=='depth',scopeValue=scope.value,populationLabel=population.value==='whole'?'Whole selected datasets (cell filters ignored)':'Current cell slice';floor.value=threshold;options.floor=String(threshold);depth.value=target;options.depth=String(target);
+  let selected=sources();const normalization=norm.value,isDepth=['depth','panelDepth'].includes(normalization),target=normalization==='panelDepth'?Math.max(1,Math.min(10000,Math.round(Number(panelDepth.value)||20))):Math.max(100,Math.min(10000,Math.round(Number(depth.value)||1000))),minSpecies=Number(min.value),measurement=metric.value,threshold=Math.max(0,Math.min(100,Number(floor.value)||0)),fast=whole(selected)&&!isDepth,scopeValue=scope.value,populationLabel=population.value==='whole'?'Whole selected datasets (cell filters ignored)':'Current cell slice';floor.value=threshold;options.floor=String(threshold);if(normalization==='panelDepth'){panelDepth.value=target;options.panelDepth=String(target)}else if(normalization==='depth'){depth.value=target;options.depth=String(target)}
   run.textContent='Loading…';progress.textContent=fast?'Loading precomputed summaries · '+populationLabel+' · 0 / '+selected.length+' datasets':'Preparing scan · '+populationLabel+' · '+selected.length+' datasets';meter.hidden=false;meter.value=0;meter.max=selected.length;
   // Give the status and progress meter time to paint before allocating arrays.
   await new Promise(resolve=>setTimeout(resolve,0));
   try{
-   if(normalization==='depth'){
-    selected=selected.map(s=>depthSelection(s,target));
+   const reference=normalization==='panelDepth'?commonBackground(selected):null;
+   if(isDepth){
+    if(reference){const prepared=[];for(const s of selected){const totals=await sharedPanelTotals(s,reference,(a,b)=>{if(current())progress.textContent='Loading shared panel counts · '+sampleComparisonLabels[s.id]+' · '+a+' / '+b+' genes'},current);if(!current())return;prepared.push(depthSelection(s,target,totals))}selected=prepared}else selected=selected.map(s=>depthSelection(s,target));
     if(selected.some(s=>!s.selected.length))throw Error('No profiles meet the depth in '+selected.filter(s=>!s.selected.length).map(s=>sampleComparisonLabels[s.id]).join(', ')+'. Lower the target or deselect those datasets.');
    }
-   const keys=geneKeys(scopeValue,custom.value,selected);
-   if(!keys.length||scopeValue==='custom'&&keys.length>300)throw Error('Enter 1–300 custom genes.');
+   const requestedKeys=geneKeys(scopeValue,custom.value,selected),keys=reference?requestedKeys.filter(g=>reference.includes(g)):requestedKeys;
+   if(!keys.length||scopeValue==='custom'&&requestedKeys.length>300)throw Error(reference?'No selected genes in the common panel, or too many custom genes (maximum 300).':'Enter 1–300 custom genes.');
    if(!current())return;
    const summaries=[],observedSummaries=[];
    const needsAll=['genome','shared'].includes(scopeValue)||normalization==='background';
-   if(normalization==='depth'){
+   if(isDepth){
     for(let i=0;i<selected.length;i++){
      const s=selected[i],update=(a,b)=>{if(current()){meter.value=i+(b?a/b:0);progress.textContent='Depth matching · '+sampleComparisonLabels[s.id]+' · '+a+' / '+b+' genes'}};
      const pair=await depthSummaries(s,keys,target,update,current);if(!current())return;summaries.push(pair.adjusted);observedSummaries.push(pair.observed);meter.value=i+1;
@@ -328,7 +352,7 @@ function render(panel,d,ids,seq,options){
    }
    progress.textContent='Calculating Pearson R for '+keys.length.toLocaleString()+' genes…';meter.removeAttribute('value');
    await new Promise(resolve=>setTimeout(resolve,0));if(!current())return;
-   const raw=normalization==='depth'?observedSummaries:summaries;
+   const raw=isDepth?observedSummaries:summaries;
    const shared=commonBackground(selected),factors=normalization==='background'?backgroundFactors(selected,summaries,shared,measurement):null;
    const observed=scoreGenes(selected,raw,keys,measurement,minSpecies,threshold);
    const rows=normalization==='observed'?observed:scoreGenes(selected,summaries,keys,measurement,minSpecies,threshold,factors,raw);
@@ -349,7 +373,7 @@ function showResults(root,rows,metric,options,comparison={}){
   const heading=document.createElement('h3');heading.textContent='Observed expression · '+observedRows.length.toLocaleString()+' genes';root.append(heading);
   rawHist=document.createElement('div');rawHist.className='evolution-hist';root.append(rawHist);
  }
- const heading=document.createElement('h3');heading.textContent=(normalization==='background'?'Background-adjusted · '+comparison.backgroundCount.toLocaleString()+' shared symbols':normalization==='depth'?'Depth-matched · '+comparison.depth.toLocaleString()+' molecules/profile':'Observed expression')+' · '+rows.length.toLocaleString()+' genes';root.append(heading);
+ const heading=document.createElement('h3');heading.textContent=(normalization==='background'?'Background-adjusted · '+comparison.backgroundCount.toLocaleString()+' shared symbols':['depth','panelDepth'].includes(normalization)?(normalization==='panelDepth'?'Shared-panel depth-matched ('+comparison.backgroundCount+' symbols)':'Transcriptome depth-matched')+' · '+comparison.depth.toLocaleString()+' molecules/profile':'Observed expression')+' · '+rows.length.toLocaleString()+' genes';root.append(heading);
  const hist=document.createElement('div');hist.className='evolution-hist';root.append(hist);
  if(!rows.length){if(rawHist){const maxCount=Math.max(1,...histogram(observedRows));drawHistogram(rawHist,observedRows,Number(options.cutoff)||0,options.direction,maxCount);drawHistogram(hist,rows,Number(options.cutoff)||0,options.direction,maxCount);}const p=document.createElement('p');p.textContent='No genes with defined correlations for these settings.';root.append(p);return;}
  const controls=document.createElement('div');controls.className='cross-discovery-controls';root.append(controls);
@@ -389,11 +413,11 @@ function showResults(root,rows,metric,options,comparison={}){
  download.onclick=()=>{
   const q=x=>'"'+String(x??'').replace(/"/g,'""')+'"';
   const header=['gene','pearson_r','n_species','metric','population','normalization','reference_symbols','depth_molecules','observed_r',...Object.keys(order),...Object.keys(datasetSources).map(id=>'dataset:'+id)];
-  const csv=[header,...hits.map(r=>{const species=Object.fromEntries(r.points.map(p=>[p.species,p.y])),datasets=Object.fromEntries(r.values.map(v=>[v.id,v.value]));return [r.gene,r.r,r.points.length,metric,population,normalization,normalization==='background'?comparison.backgroundCount:'',normalization==='depth'?comparison.depth:'',observedByGene.get(r.gene)?.r??(normalization==='observed'?r.r:''),...Object.keys(order).map(x=>species[x]),...Object.keys(datasetSources).map(x=>datasets[x])]})].map(r=>r.map(q).join(',')).join('\n');
+  const csv=[header,...hits.map(r=>{const species=Object.fromEntries(r.points.map(p=>[p.species,p.y])),datasets=Object.fromEntries(r.values.map(v=>[v.id,v.value]));return [r.gene,r.r,r.points.length,metric,population,normalization,['background','panelDepth'].includes(normalization)?comparison.backgroundCount:'',['depth','panelDepth'].includes(normalization)?comparison.depth:'',observedByGene.get(r.gene)?.r??(normalization==='observed'?r.r:''),...Object.keys(order).map(x=>species[x]),...Object.keys(datasetSources).map(x=>datasets[x])]})].map(r=>r.map(q).join(',')).join('\n');
   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download='VPViz-evolutionary-trends.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  };
  refresh();
 }
-const api={order,pearson,combine,histogram,scoreGenes,fullClusters,populationSources,geneKeys,pooledSummary,commonBackground,backgroundFactors,rarefiedDetection,depthSelection,render,showResults};
+const api={order,pearson,combine,histogram,scoreGenes,fullClusters,populationSources,geneKeys,pooledSummary,commonBackground,backgroundFactors,rarefiedDetection,depthSelection,countFromNormalized,sharedPanelTotals,genomeSummary,render,showResults};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.VPVizEvolution=api;
 })(typeof globalThis==='object'?globalThis:this);

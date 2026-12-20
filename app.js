@@ -277,7 +277,7 @@ let crossMode='expression';
 const compositionOptions={denominator:'all',cellClass:'neurons'};
 const compositionActive=()=>tab==='Cross-species'&&crossMode==='composition';
 const compositionNeurons=new Set(['gaba','glut','chol','gaba_glut','other_transmitter','immature']);
-const crossViewOptions={scope:'genome',population:'whole',normalization:'background',depth:'1000',custom:'Insr,Glp1r,Drd2',assay:'seq',metric:'detection',minSpecies:'4',floor:'0',cutoff:'0.7',direction:'positive',top:'10'};
+const crossViewOptions={scope:'genome',population:'whole',normalization:'background',depth:'1000',panelDepth:'20',plotNormalization:'observed',plotDepth:'1000',plotPanelDepth:'20',plotCompare:'yes',custom:'Insr,Glp1r,Drd2',assay:'seq',metric:'detection',minSpecies:'4',floor:'0',cutoff:'0.7',direction:'positive',top:'10'};
 function restoreSlice(d,state){
  const skipped=[],local=localSliceFilters.get(sliceDatasetKey(d))||{};
  function select(id,value,label){const el=$(id);if(value&&Array.from(el.options).some(o=>o.value===value))el.value=value;else{el.value='';if(value)skipped.push(label)}}
@@ -684,15 +684,15 @@ async function sampleComparison(panel,d,ids,g,v,seq){
  if(seq!==epoch||!panel.isConnected)return;
  panel.replaceChildren();drawSampleComparison(panel,g,results);
 }
-function drawSampleComparison(panel,g,results,composition=false){
- const heading=document.createElement('h3');heading.textContent=g+' · Across species';panel.append(heading);
+function drawSampleComparison(panel,g,results,composition=false,units='%',subtitle=''){
+ const heading=document.createElement('h3');heading.textContent=g+' · Across species'+(subtitle?' · '+subtitle:'');panel.append(heading);
  const detail=document.createElement('small');detail.textContent='● Samples · ◆ Mean';detail.title=composition?'Small circles: labeled samples with nonzero denominators; diamond: equal-weight sample mean. Pooled rat libraries count as one observation. No inferential statistics.':'Small circles: individual sample labels. Large diamond: equal-weight sample mean. Each dataset has a consistent color. No error bars: small sample counts and potentially pooled or non-independent samples. Rat technical libraries are combined into one pooled observation. Gene symbols are not verified orthology.';detail.tabIndex=0;panel.append(detail);
  const c=document.createElement('canvas');c.width=900;c.height=48+results.length*46;c.dataset.sampleComparison=JSON.stringify(results);if(composition){c.dataset.compositionClass=g;c.setAttribute('role','img');c.setAttribute('aria-label',g+' · sample proportions by dataset')}else c.dataset.gene=g;panel.append(c);
  const ctx=c.getContext('2d'),fg=getComputedStyle(document.body).color,left=135,right=850,maximum=Math.max(0,...results.flatMap(r=>r.samples||[])),limit=maximum>0?maximum*1.1:1,x=v=>left+(right-left)*v/limit;
  c.dataset.axisMax=String(limit);detail.title+=' · Axis: largest observed sample + 10% headroom (1% if all zero or unavailable).';
  if(results.some(r=>experimentalId(r.id)))detail.title+=' · Unverified VP: experimental pallidal candidates without confirmed VP anatomy.';
  c.setAttribute('role','img');c.setAttribute('aria-label',g+' · '+(composition?'sample proportions':'sample detection')+' by dataset: '+results.map(r=>sampleComparisonLabels[r.id]).join('; '));
- ctx.font='13px sans-serif';ctx.fillStyle=fg;ctx.textAlign='center';for(let j=0;j<=4;j++)ctx.fillText(Number((limit*j/4).toPrecision(3))+'%',x(limit*j/4),18);
+ ctx.font='13px sans-serif';ctx.fillStyle=fg;ctx.textAlign='center';for(let j=0;j<=4;j++)ctx.fillText(Number((limit*j/4).toPrecision(3))+units,x(limit*j/4),18);
  for(const [j,r] of results.entries()){
   const y=42+j*46,rowColor=sampleComparisonColors[r.id]||'#a99af2';ctx.fillStyle=rowColor;ctx.textAlign='left';ctx.font='13px sans-serif';ctx.fillText(datasetSpeciesLabel(r.id),5,y-1,125);ctx.globalAlpha=.8;ctx.font='10px sans-serif';ctx.fillText(datasetAuthors[r.id],5,y+12,125);if(experimentalId(r.id)){ctx.globalAlpha=.68;ctx.fillStyle=fg;ctx.font='9px sans-serif';ctx.fillText('Unverified VP',5,y+24,125)}ctx.globalAlpha=1;ctx.font='13px sans-serif';ctx.fillStyle=fg;
   if(!r.samples?.length){ctx.fillText(r.reason||'Unavailable',left,y+4,right-left);continue}
@@ -781,11 +781,90 @@ function selectedSourceSamples(d,ids,id){
  const part=d.parts?.find(p=>p.id===id),source=part?part.d:d,groups=new Map(),lookup=foldedSourceLookup(source);
  const indices=part?(selectedBySource(d,ids).get(id)||[]).map(i=>i-part.offset):ids;
  for(const i of indices){const label=String(source.cells[i].sample??'').trim();if(!label)continue;const sample=id==='ottenheimer_rat'?'Pooled rat sample':label;if(!groups.has(sample))groups.set(sample,[]);groups.get(sample).push(i)}
- const result={id,source,groups,lookup};cached.by.set(id,result);return result;
+ const result={id,source,groups,lookup,selected:indices,species:datasetSources[id].species};cached.by.set(id,result);return result;
+}
+// Individual sample plots preserve the current slice; their normalization
+// controls are separate from the explorer's optional whole-dataset analysis.
+function crossPlotControls(){
+ const box=document.createElement('div');box.className='cross-discovery-controls';
+ const label=document.createElement('label');label.textContent='Gene plot normalization';
+ const mode=document.createElement('select');mode.id='cross-plotNormalization';mode.append(...[['Observed detection','observed'],['Background-adjusted','background'],['Transcriptome depth matching','depth'],['Shared-panel depth matching','panelDepth']].map(([n,v])=>new Option(n,v)));mode.value=crossViewOptions.plotNormalization;
+ if(!mode.value)mode.value='observed';label.append(mode);box.append(label);
+ const norm=mode.value,depthMode=['depth','panelDepth'].includes(norm);
+ if(depthMode){const l=document.createElement('label');l.textContent=norm==='panelDepth'?'Shared-panel molecules/profile':'Molecules/profile';const el=document.createElement('input');const k=norm==='panelDepth'?'plotPanelDepth':'plotDepth';el.id='cross-'+k;el.type='number';el.min=norm==='panelDepth'?'1':'100';el.max='10000';el.step=norm==='panelDepth'?'1':'100';el.value=crossViewOptions[k];el.onchange=()=>{crossViewOptions[k]=String(Math.max(Number(el.min),Math.min(10000,Math.round(Number(el.value)||Number(el.min)))));render()};l.append(el);box.append(l)}
+ if(norm!=='observed'){const l=document.createElement('label');const check=document.createElement('input');check.type='checkbox';check.checked=crossViewOptions.plotCompare==='yes';check.onchange=()=>{crossViewOptions.plotCompare=check.checked?'yes':'no';render()};l.append(check,document.createTextNode(' Compare with observed'));box.append(l)}
+ mode.onchange=()=>{crossViewOptions.plotNormalization=mode.value;render()};out.prepend(box);return norm;
+}
+async function normalizedCrossPlots(d,ids,seq,requested,norm){
+ out.className='sample-output';const panel=document.createElement('div');panel.className='sample-right-panel';out.append(panel);crossSpeciesDiscovery(panel,d,ids,seq);
+ const progress=document.createElement('p');panel.append(progress);
+ const E=VPVizEvolution,current=()=>seq===epoch&&panel.isConnected,all=crossSelectedDatasets(d).map(id=>selectedSourceSamples(d,ids,id));
+ const sources=all.filter(s=>norm!=='depth'||!spatialId(s.id)),reference=E.commonBackground(sources),depthMode=norm==='depth'||norm==='panelDepth',target=norm==='panelDepth'?Math.max(1,Math.min(10000,Math.round(Number(crossViewOptions.plotPanelDepth)||20))):Math.max(100,Math.min(10000,Math.round(Number(crossViewOptions.plotDepth)||1000)));
+ const note=document.createElement('p');note.textContent=norm==='background'?'Fold of common-gene mean detection within each dataset (current slice).':(norm==='panelDepth'?'Shared panel: '+reference.length.toLocaleString()+' measured symbols · ':'Sequencing only · ')+target.toLocaleString()+' molecules/profile. Profiles below depth are excluded; observed comparisons use the same retained profiles.';panel.insertBefore(note,progress);
+ if(!sources.length){progress.textContent='No eligible datasets.';return}
+ if(norm==='panelDepth'&&(!reference.length||reference.length>1000)){progress.textContent='Shared-panel matching needs 1–1,000 common measured symbols. Include a targeted dataset or use transcriptome depth matching.';return}
+ if(norm==='background'&&reference.length<30){progress.textContent='At least 30 shared measured symbols required. Select additional measured coverage or use observed expression.';return}
+ const prep=new Map(),rows=[];
+ // Prepare only eligible, labeled slice profiles, never substitute an
+ // unmeasured gene with zero or move a sample into another denominator.
+ for(const s of sources){
+  if(!current())return;
+  if(!s.selected.length){prep.set(s.id,{reason:'No selected profiles'});continue}
+  try{
+   let totals=s.source.totals,factor=1;
+   if(norm==='panelDepth')totals=await E.sharedPanelTotals(s,reference,(a,b)=>{if(current())progress.textContent='Shared panel · '+sampleComparisonLabels[s.id]+' · '+a+' / '+b+' genes'},current);
+   if(norm==='background'){
+    let p;
+    if(s.selected.length===s.source.cells.length){try{p=await E.pooledSummary(s)}catch(_){p=null}}
+    if(!p)p=await E.genomeSummary(s,(a,b)=>{if(current())progress.textContent='Background · '+sampleComparisonLabels[s.id]+' · '+a+' / '+b+' clusters'},current);
+    factor=E.backgroundFactors([s],[p],reference,'detection')[0];
+   }
+   if(!current())return;prep.set(s.id,{totals,factor});
+  }catch(err){if(!current())return;prep.set(s.id,{reason:err.message||'Normalization unavailable'})}
+ }
+ const failed=sources.filter(s=>prep.get(s.id)?.reason&&s.selected.length);
+ if(failed.length){progress.textContent='Normalization unavailable for '+failed.map(s=>sampleComparisonLabels[s.id]+': '+prep.get(s.id).reason).join('; ')+'. Choose Observed detection, or adjust the slice/datasets.';return}
+ for(const gene of requested){
+  if(!current())return;
+  progress.textContent='Calculating '+gene+'…';
+  const key=gene.toLowerCase(),results=await Promise.all(all.map(async s=>{
+   const p=prep.get(s.id),idx=s.lookup.get(key),unavailable=reason=>({id:s.id,reason,samples:[],observed:[]});
+   if(!p)return unavailable('Sequencing only');
+   if(p.reason)return unavailable(p.reason);
+   if(!(idx>=0))return unavailable('Not measured');
+   if(norm==='panelDepth'&&!reference.includes(key))return unavailable('Outside common panel');
+   if(!s.groups.size)return unavailable('No labeled selected profiles');
+   try{
+    const v=await decodeGene(s.source,idx,s.id),samples=[],observed=[],sampleRows=[];
+    for(const [sample,indices] of s.groups){
+     let n=0,raw=0,adjusted=0;
+     for(const i of indices){
+      if(depthMode&&!(p.totals[i]>=target))continue;
+      n++;raw+=Number(v[i]>0);
+      if(depthMode)adjusted+=E.rarefiedDetection(E.countFromNormalized(v[i],s.source.totals[i]),p.totals[i],target);
+     }
+     if(!n){sampleRows.push({dataset:sampleComparisonLabels[s.id],sample,gene,selected_profiles:indices.length,retained_profiles:0,normalization:norm,target_molecules:depthMode?target:'',observed_pct:'',normalized_value:''});continue}
+     const rawPct=100*raw/n,value=depthMode?100*adjusted/n:rawPct/p.factor;
+     samples.push(value);observed.push(rawPct);sampleRows.push({dataset:sampleComparisonLabels[s.id],sample,gene,selected_profiles:indices.length,retained_profiles:n,normalization:norm,target_molecules:depthMode?target:'',observed_pct:rawPct,normalized_value:value});
+    }
+    return {id:s.id,samples,observed,...sampleCI(samples),reason:samples.length?'':'No profiles meet depth',sampleRows};
+   }catch(err){return unavailable(err.message||'Unavailable')}
+  }));
+  if(!current())return;
+  for(const r of results){if(r.sampleRows){rows.push(...r.sampleRows);delete r.sampleRows}}
+  const card=document.createElement('section');card.className='cross-panel-gene';card.dataset.gene=gene;panel.insertBefore(card,progress);
+  const units=norm==='background'?'×':'%',subtitle=norm==='background'?'Background-adjusted':norm==='panelDepth'?'Shared-panel depth-matched':'Transcriptome depth-matched';
+  drawSampleComparison(card,gene,results,false,units,subtitle);
+  if(crossViewOptions.plotCompare==='yes')drawSampleComparison(card,gene,results.map(r=>({...r,samples:r.observed||[],...sampleCI(r.observed||[])})),false,'%','Observed (same profiles)');
+  const retained=rows.filter(r=>r.gene===gene).reduce((n,r)=>n+r.retained_profiles,0),original=rows.filter(r=>r.gene===gene).reduce((n,r)=>n+r.selected_profiles,0);
+  const p=document.createElement('small');p.textContent=retained.toLocaleString()+' / '+original.toLocaleString()+' labeled profiles retained';card.append(p);
+ }
+ progress.remove();if(rows.length){const details=document.createElement('details');details.className='sample-data-details';const caption=document.createElement('summary');caption.textContent='Sample data · normalized and observed';details.append(caption);out.append(details);const before=new Set(out.children);table(rows);for(const child of [...out.children])if(!before.has(child))details.append(child)}
 }
 async function crossPanelSummaries(d,ids,seq){
  out.className='sample-output';
  const requested=[...new Map($('panel').value.split(',').map(g=>g.trim()).filter(Boolean).map(g=>[g.toLowerCase(),g])).values()];
+ const norm=crossPlotControls();if(norm!=='observed')return normalizedCrossPlots(d,ids,seq,requested,norm);
  const sources=crossSelectedDatasets(d).map(id=>selectedSourceSamples(d,ids,id));
  const panel=document.createElement('div');panel.className='sample-right-panel';out.append(panel);
  const note=document.createElement('p');note.textContent='Detection (%) · each gene scales to its largest sample + 10%. Not measured ≠ zero.';panel.append(note);
@@ -820,6 +899,7 @@ async function crossPanelSummaries(d,ids,seq){
 }
 function crossSpeciesDiscovery(panel,d,ids,seq){VPVizEvolution.render(panel,d,ids,seq,crossViewOptions)}
 async function sampleSummaries(d,ids,g,v){
+ const norm=crossPlotControls();if(norm!=='observed')return normalizedCrossPlots(d,ids,epoch,[g],norm);
  const groups=new Map();let unknown=0;
  for(const i of ids){
   if(!Number.isFinite(v[i]))continue;
@@ -835,10 +915,10 @@ async function sampleSummaries(d,ids,g,v){
  out.className='sample-output';
  const details='Each row is one source sample/animal label. Summaries include zero counts and respect all selection filters. Sample labels are not necessarily independent animals. No inferential statistics are calculated.';
  if(unknown||!rows.length){const p=document.createElement('p');p.className='sample-warning';p.textContent=unknown.toLocaleString()+' nuclei without a sample label are excluded.';out.append(p);}
- if(!rows.length){const panel=document.createElement('div');panel.className='sample-right-panel';out.prepend(panel);crossSpeciesDiscovery(panel,d,ids,epoch);await sampleComparison(panel,d,ids,g,v,epoch);return}
+ if(!rows.length){const panel=document.createElement('div');panel.className='sample-right-panel';out.querySelector('#cross-plotNormalization').closest('.cross-discovery-controls').after(panel);crossSpeciesDiscovery(panel,d,ids,epoch);await sampleComparison(panel,d,ids,g,v,epoch);return}
  const n=rows.reduce((s,r)=>s+r.nuclei,0),detected=rows.reduce((s,r)=>s+r.detected,0),avg=rows.reduce((s,r)=>s+r.detection_pct,0)/rows.length;
  const summary=document.createElement('p');summary.id='sample-summary';summary.textContent=rows.length+' samples · '+n.toLocaleString()+' nuclei · pooled '+(100*detected/n).toFixed(2)+'% · sample mean '+avg.toFixed(2)+'%';summary.title=details;summary.tabIndex=0;summary.setAttribute('aria-description',details);out.append(summary);
- const panel=document.createElement('div');panel.className='sample-right-panel';out.prepend(panel);const comparison=sampleComparison(panel,d,ids,g,v,epoch);crossSpeciesDiscovery(panel,d,ids,epoch);
+ const panel=document.createElement('div');panel.className='sample-right-panel';out.querySelector('#cross-plotNormalization').closest('.cross-discovery-controls').after(panel);const comparison=sampleComparison(panel,d,ids,g,v,epoch);crossSpeciesDiscovery(panel,d,ids,epoch);
  const detailsPanel=document.createElement('details');detailsPanel.className='sample-data-details';const caption=document.createElement('summary');caption.textContent='Sample data · '+(d.displayLabel||d.species);detailsPanel.append(caption);out.append(detailsPanel);const before=new Set(out.children);table(rows);for(const child of [...out.children])if(!before.has(child))detailsPanel.append(child);await comparison;
 }
 const overlayPalette=['#777b8580','#e76f88','#4bc4dc','#d19bf5','#e9bb4c','#f39b58','#6bce98','#f1f1f1'];
