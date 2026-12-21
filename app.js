@@ -277,7 +277,7 @@ let crossMode='expression';
 const compositionOptions={denominator:'all',cellClass:'neurons'};
 const compositionActive=()=>tab==='Cross-species'&&crossMode==='composition';
 const compositionNeurons=new Set(['gaba','glut','chol','gaba_glut','other_transmitter','immature']);
-const crossViewOptions={xAxis:'brainMass',trend:'species',pointLevel:'datasets',scope:'genome',population:'whole',normalization:'background',depth:'1000',panelDepth:'20',plotNormalization:'observed',plotDepth:'1000',plotPanelDepth:'20',plotCompare:'yes',custom:'Insr,Glp1r,Drd2',assay:'seq',metric:'detection',minSpecies:'4',floor:'0',cutoff:'0.7',direction:'positive',top:'10'};
+const crossViewOptions={xAxis:'brainMass',trend:'datasets',pointLevel:'datasets',scope:'genome',population:'whole',normalization:'background',depth:'1000',panelDepth:'20',plotNormalization:'observed',plotDepth:'1000',plotPanelDepth:'20',plotCompare:'yes',custom:'Insr,Glp1r,Drd2',assay:'seq',metric:'detection',minSpecies:'4',floor:'0',cutoff:'0.7',direction:'positive',top:'10'};
 function restoreSlice(d,state){
  const skipped=[],local=localSliceFilters.get(sliceDatasetKey(d))||{};
  function select(id,value,label){const el=$(id);if(value&&Array.from(el.options).some(o=>o.value===value))el.value=value;else{el.value='';if(value)skipped.push(label)}}

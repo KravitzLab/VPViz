@@ -322,9 +322,14 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    assert.equal(comparison.height,48+comparison.rows.length*46);
    assert.deepEqual(comparison.rows.map(r=>r.id),await page.evaluate(()=>sampleComparisonOrder.filter(id=>activeDatasets.has(id))));
    assert(await page.locator('.evolution-discovery').isVisible());
-   assert.equal(await page.locator('#cross-population').inputValue(),'whole');
-   assert.equal(await page.locator('#cross-xAxis').inputValue(),'brainMass');
-   assert.equal(await page.locator('#cross-trend').inputValue(),'species');
+   // Fresh Explorer settings must match the requested sequencing-only screen.
+   for(const [id,value] of Object.entries({scope:'genome',population:'whole',assay:'seq',metric:'detection',normalization:'background',xAxis:'brainMass',trend:'datasets',minSpecies:'4',floor:'0'})){
+    assert.equal(await page.locator('#cross-'+id).inputValue(),value,'Explorer default '+id);
+   }
+   // Species-mean R remains selectable and saved in share links.
+   await page.locator('#cross-trend').selectOption('species');
+   assert.equal(await page.evaluate(()=>new URLSearchParams(new URL(buildShareURL()).hash.slice(1)).get('cross-trend')),'species');
+   await page.locator('#cross-trend').selectOption('datasets');
    await page.locator('#cross-xAxis').selectOption('rank');
    assert.equal(await page.locator('#cross-xAxis').inputValue(),'rank');
    await page.locator('#cross-xAxis').selectOption('brainMass');
@@ -466,21 +471,47 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    await page.evaluate(()=>document.querySelector('#evolution-test').remove());await page.unroute(annotationRoute);
    // The pathway library is a locally bundled, losslessly compressed Reactome snapshot.
    assert.equal(await page.evaluate(async()=>{const r=await fetch('pathways/Reactome-v99.gmt.gz');return VPVizPathways.parseGMT(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text()).length}),2888);
+   // Mock only Reactome's GET endpoints; don't rely on network uptime during CI.
+   const diagramRoute=/^https:\/\/reactome\.org\/ContentService\/(exporter\/event\/|data\/participants\/)R-HSA-[12](?:\.sbgn)?$/;
+   await page.route(diagramRoute,route=>{
+    const url=route.request().url(),isDiagram=url.endsWith('.sbgn'),isUp=url.includes('R-HSA-1');
+    if(!isUp)return route.fulfill({status:404,headers:{'access-control-allow-origin':'*'},body:'not available'});
+    const participants=[{peDbId:11,refEntities:[{schemaClass:'ReferenceGeneProduct',displayName:'UniProt:P1 G0'},{schemaClass:'ReferenceGeneProduct',displayName:'UniProt:P2 MISSING'}]},{peDbId:12,refEntities:[{schemaClass:'ReferenceGeneProduct',displayName:'UniProt:P3 G1'}]}];
+    const sbgn='<sbgn xmlns="http://sbgn.org/libsbgn/0.2"><map language="process description"><glyph id="entityVertex_11_1" class="complex"><label text="Complex"/><bbox x="0" y="10" w="100" h="30"/></glyph><glyph id="reactionVertex_99_1" class="process"><bbox x="145" y="20" w="10" h="10"/><port id="reactionVertex_99.1" x="140" y="25"/></glyph><glyph id="entityVertex_12_1" class="macromolecule"><label text="G1"/><bbox x="200" y="10" w="100" h="30"/></glyph><arc class="consumption" source="entityVertex_11_1" target="reactionVertex_99.1"/><arc class="production" source="reactionVertex_99_1" target="entityVertex_12_1"/></map></sbgn>';
+    return route.fulfill({status:200,headers:{'access-control-allow-origin':'*'},contentType:isDiagram?'application/xml':'application/json',body:isDiagram?sbgn:JSON.stringify(participants)});
+   });
    await page.evaluate(()=>{
     const fake=document.createElement('div');fake.id='pathway-test';document.querySelector('#output').append(fake);
     const rows=Array.from({length:30},(_,i)=>{const species=['mouse','rat','macaque','human'],values=species.map((sp,j)=>({id:sp,species:sp,value:(i<15?j:3-j)+Math.sin(i+j)*.2}));return {gene:'G'+i,...VPVizEvolution.combine(values,4,'brainMass')}});
     const make=(name,id,genes)=>({name,id,genes,source:'Reactome v99'});
-    VPVizPathways.render(fake,rows,rows,[],r=>fake.dataset.chosen=r.gene,{species:['mouse','rat','macaque','human'],sourceSets:[make('Up pathway','R-HSA-1',rows.slice(0,15).map(r=>r.gene)),make('Down pathway','R-HSA-2',rows.slice(15).map(r=>r.gene))]});
+    VPVizPathways.render(fake,rows,rows,[],r=>fake.dataset.chosen=r.gene,{species:['mouse','rat','macaque','human'],sourceSets:[make('Up pathway','R-HSA-1',[...rows.slice(0,15).map(r=>r.gene),'MISSING']),make('Down pathway','R-HSA-2',rows.slice(15).map(r=>r.gene))]});
    });
    await page.locator('#pathway-test [data-pathway="R-HSA-1"] button').waitFor();
    await page.locator('#pathway-test #pathway-direction').selectOption('up');
    assert.equal(await page.locator('#pathway-test [data-pathway]').count(),1);
    await page.locator('#pathway-test [data-pathway="R-HSA-1"] button').click();
    assert.match(await page.locator('#pathway-test .evolution-pathway-detail').innerText(),/15 genes measured in every displayed species/);
-   const driver=page.locator('#pathway-test .evolution-pathway-detail button').first();const driverGene=await driver.innerText();await driver.click();assert.equal(await page.locator('#pathway-test').getAttribute('data-chosen'),driverGene);
+   const pathwayDialog=page.locator('#pathway-test dialog.pathway-dialog');
+   assert(await pathwayDialog.evaluate(d=>d.open));
+   await pathwayDialog.locator('svg.pathway-reaction-svg').waitFor();
+   assert.match(await pathwayDialog.locator('.pathway-diagram-status').innerText(),/3 \/ 16 genes mapped/);
+   assert.equal(await pathwayDialog.locator('svg line').count(),2);
+   assert.equal(await pathwayDialog.locator('svg linearGradient stop').count(),4);
+   assert.equal(await pathwayDialog.locator('.pathway-gene-tile[data-gene="MISSING"]').evaluate(el=>el.tagName),'SPAN');
+   await pathwayDialog.locator('svg [data-symbols="G0,MISSING"]').click();
+   const driver=pathwayDialog.locator('.pathway-entity-detail button[data-gene="G0"]');await driver.click();assert.equal(await page.locator('#pathway-test').getAttribute('data-chosen'),'G0');
+   assert.equal(await pathwayDialog.evaluate(d=>d.open),false);
+   await page.locator('#pathway-test [data-pathway="R-HSA-1"] button').click();await pathwayDialog.locator('svg.pathway-reaction-svg').waitFor();
+   await page.keyboard.press('Escape');assert.equal(await pathwayDialog.evaluate(d=>d.open),false);
+   await page.locator('#pathway-test #pathway-direction').selectOption('down');
+   await page.locator('#pathway-test [data-pathway="R-HSA-2"] button').click();
+   await pathwayDialog.getByText(/Reactome reaction diagram unavailable/).waitFor();
+   assert.equal(await pathwayDialog.locator('.pathway-gene-tile').count(),15);
+   await pathwayDialog.getByRole('button',{name:'Close pathway'}).click();
+   await page.unroute(diagramRoute);
    await page.locator('#pathway-test #pathway-search').fill('no such pathway');assert.equal(await page.locator('#pathway-test [data-pathway]').count(),0);
    await page.evaluate(()=>document.querySelector('#pathway-test').remove());
-   const shareDiscovery=await page.evaluate(()=>new URL(buildShareURL()).hash);assert.equal(new URLSearchParams(shareDiscovery.slice(1)).get('cross-scope'),'genome');assert.equal(new URLSearchParams(shareDiscovery.slice(1)).get('cross-xAxis'),'brainMass');
+   const shareDiscovery=await page.evaluate(()=>new URL(buildShareURL()).hash);assert.equal(new URLSearchParams(shareDiscovery.slice(1)).get('cross-scope'),'genome');assert.equal(new URLSearchParams(shareDiscovery.slice(1)).get('cross-xAxis'),'brainMass');assert.equal(new URLSearchParams(shareDiscovery.slice(1)).get('cross-trend'),'datasets');
    // Deselect the extra tile and verify the plot and discovery both revert to one dataset.
    await page.locator('button[data-species="macaque"]').click({modifiers:['Control']});
    await page.waitForFunction(()=>{const c=document.querySelector('canvas[data-sample-comparison]');return c&&JSON.parse(c.dataset.sampleComparison).map(r=>r.id).join(',')==='mouse'}, {}, {timeout:60000});
