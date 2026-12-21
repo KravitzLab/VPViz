@@ -322,9 +322,14 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    assert.equal(comparison.height,48+comparison.rows.length*46);
    assert.deepEqual(comparison.rows.map(r=>r.id),await page.evaluate(()=>sampleComparisonOrder.filter(id=>activeDatasets.has(id))));
    assert(await page.locator('.evolution-discovery').isVisible());
-   assert.equal(await page.locator('#cross-population').inputValue(),'whole');
-   assert.equal(await page.locator('#cross-xAxis').inputValue(),'brainMass');
-   assert.equal(await page.locator('#cross-trend').inputValue(),'species');
+   // Fresh Explorer settings must match the requested sequencing-only screen.
+   for(const [id,value] of Object.entries({scope:'genome',population:'whole',assay:'seq',metric:'detection',normalization:'background',xAxis:'brainMass',trend:'datasets',minSpecies:'4',floor:'0'})){
+    assert.equal(await page.locator('#cross-'+id).inputValue(),value,'Explorer default '+id);
+   }
+   // Species-mean R remains selectable and saved in share links.
+   await page.locator('#cross-trend').selectOption('species');
+   assert.equal(await page.evaluate(()=>new URLSearchParams(new URL(buildShareURL()).hash.slice(1)).get('cross-trend')),'species');
+   await page.locator('#cross-trend').selectOption('datasets');
    await page.locator('#cross-xAxis').selectOption('rank');
    assert.equal(await page.locator('#cross-xAxis').inputValue(),'rank');
    await page.locator('#cross-xAxis').selectOption('brainMass');
@@ -506,7 +511,7 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    await page.unroute(diagramRoute);
    await page.locator('#pathway-test #pathway-search').fill('no such pathway');assert.equal(await page.locator('#pathway-test [data-pathway]').count(),0);
    await page.evaluate(()=>document.querySelector('#pathway-test').remove());
-   const shareDiscovery=await page.evaluate(()=>new URL(buildShareURL()).hash);assert.equal(new URLSearchParams(shareDiscovery.slice(1)).get('cross-scope'),'genome');assert.equal(new URLSearchParams(shareDiscovery.slice(1)).get('cross-xAxis'),'brainMass');
+   const shareDiscovery=await page.evaluate(()=>new URL(buildShareURL()).hash);assert.equal(new URLSearchParams(shareDiscovery.slice(1)).get('cross-scope'),'genome');assert.equal(new URLSearchParams(shareDiscovery.slice(1)).get('cross-xAxis'),'brainMass');assert.equal(new URLSearchParams(shareDiscovery.slice(1)).get('cross-trend'),'datasets');
    // Deselect the extra tile and verify the plot and discovery both revert to one dataset.
    await page.locator('button[data-species="macaque"]').click({modifiers:['Control']});
    await page.waitForFunction(()=>{const c=document.querySelector('canvas[data-sample-comparison]');return c&&JSON.parse(c.dataset.sampleComparison).map(r=>r.id).join(',')==='mouse'}, {}, {timeout:60000});
