@@ -468,7 +468,7 @@ function showResults(root,rows,metric,options,comparison={}){
   const pathwayHost=document.createElement('div');root.insertBefore(pathwayHost,controls);
   const species=[...new Set(comparison.sources.map(s=>s.species))].sort((a,b)=>axisValue(a,'brainMass')-axisValue(b,'brainMass'));
   const panels=[...document.getElementById('panel').options].filter(o=>o.value).map(o=>({id:'panel:'+o.value,name:o.textContent,genes:o.value.split(','),source:'VPViz panel'}));
-  VPVizPathways.render(pathwayHost,rows,observedRows||rows,panels,row=>{showGene(row);detail.scrollIntoView({block:'nearest',behavior:'smooth'})},{scope:options.scope,species});
+  VPVizPathways.render(pathwayHost,rows,observedRows||rows,panels,row=>{showGene(row);detail.scrollIntoView({block:'nearest',behavior:'smooth'})},{scope:options.scope,species,analysisLabel:axisLabel(rows[0].axis)+' · '+trendLabel(rows[0].trend)+' · '+heading.textContent.split(' · ').slice(0,-1).join(' · ')});
  }
  let page=0,chosen=null,hits=[],detailGeneration=0;
  function showGene(row){

@@ -13,4 +13,12 @@ assert.equal(paths.length,3);assert.equal(up.n,2);assert.equal(up.total,3);near(
 const profile=P.pathwayProfile(up,['mouse','human']);assert.equal(profile.n,2);near(profile.points[0].z,-1);near(profile.points[1].z,1);
 const missing=P.pathwayProfile(up,['mouse','rat']);assert.equal(missing.n,0);assert.equal(missing.points[1].z,null);
 assert.equal(P.nonredundant(paths,.7).length,2);
+assert.deepEqual(up.symbols,['B','C','NOTMEASURED']);
+assert.equal(P.correlationColor(-1),'rgb(42,98,190)');
+assert.equal(P.correlationColor(0),'rgb(247,247,247)');
+assert.equal(P.correlationColor(1),'rgb(199,44,53)');
+assert.equal(P.correlationColor(undefined),'#9ca3af');
+assert.equal(P.correlationColor(NaN),'#9ca3af');
+const entityMap=P.participantSymbols([{peDbId:123,refEntities:[{schemaClass:'ReferenceGeneProduct',displayName:'UniProt:P123 B'},{schemaClass:'ReferenceIsoform',displayName:'UniProt:P123-1 B'},{schemaClass:'ReferenceGeneProduct',displayName:'UniProt:P456 C'},{schemaClass:'ReferenceMolecule',displayName:'ChEBI A'},{schemaClass:'ReferenceGeneProduct',displayName:'UniProt:P789 NOT_IN_PATHWAY'}]}],['A','B','C']);
+assert.deepEqual([...entityMap],[['123',['B','C']]]);
 console.log('Reactome v99 library, coverage-matched rank ties, missingness, overlap and fixed-membership pathway profiles passed');
