@@ -165,6 +165,7 @@ jobs:
           test "$(find site/evolution -name '*.json.gz' | wc -l)" -eq 12
           test "$(du -sb site/evolution | cut -f1)" -lt 20000000
           node --check assets/evolution.js
+          node tests/evolution-percentile.cjs
       - name: Verify archives are not deployed
         run: |
           for directory in axolotl-data pogona-data chicken-data fish-data; do test ! -e "site/$directory"; done

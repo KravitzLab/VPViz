@@ -373,7 +373,7 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
     return {retained:E.depthSelection(s,5,panel).selected,counts:[E.countFromNormalized(Math.log1p(3*10000/1000),1000),E.countFromNormalized(Math.log1p(3*10000/10000),10000)],matched:[E.rarefiedDetection(3,panel[0],5),E.rarefiedDetection(3,panel[1],5)]};
    });
    assert.deepEqual(depthCounts.retained,[0,1]);assert.deepEqual(depthCounts.counts,[3,3]);assert.equal(depthCounts.matched[0],depthCounts.matched[1]);
-   assert.deepEqual(await page.locator('#cross-normalization option').evaluateAll(es=>es.map(e=>e.value)),['background','observed','depth','panelDepth']);
+   assert.deepEqual(await page.locator('#cross-normalization option').evaluateAll(es=>es.map(e=>e.value)),['background','percentile','observed','depth','panelDepth']);
    assert.deepEqual(comparison.rows.map(r=>r.id),['mouse']);
    assert(await page.locator('#umapGeneControls #gene').isVisible());
    assert(await page.locator('#umapGeneControls #panel').isVisible());
@@ -463,6 +463,33 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    await page.locator('#evolution-test tbody tr button',{hasText:'DOWN'}).click();
    assert.match(await page.locator('#evolution-test .evolution-gene-detail h3').innerText(),/DOWN/);
    await annotation.getByText(/DOWN function.*Synthetic human reference summary for DOWN/).waitFor();assert.deepEqual(annotationRequests,['UP','DOWN']);
+   assert((await page.locator('#cross-scope option',{hasText:'Insulin comparison'}).getAttribute('value')).endsWith(',Irs4,Glp1r'));
+   // The comparison survives a gene losing its trend under normalization.
+   await page.evaluate(()=>{
+    const raw=[{id:'mouse',species:'mouse',value:10},{id:'ottenheimer_rat',species:'rat',value:10},{id:'hmba_marmoset_xenium',species:'marmoset',value:20},{id:'human',species:'human',value:40}];
+    const e=VPVizEvolution,observed=[{gene:'INSR',...e.combine(raw,4)},{gene:'GLP1R',...e.combine(raw,4)}],percentile=[{gene:'GLP1R',...e.combine(raw.map(v=>({...v,value:40+v.value})),4)}],background=[observed[1]];
+    e.showResults(document.querySelector('#evolution-test'),percentile,'detection',{cutoff:'0.7',direction:'positive'}, {normalization:'percentile',observed,background,backgroundCount:500,comparison:{observed,background,percentile,keys:['insr','glp1r'],referenceCount:500}});
+   });
+   assert.equal(await page.locator('#evolution-test canvas[data-histogram]').count(),3);
+   const distributions=await page.locator('#evolution-test canvas[data-histogram]').evaluateAll(cs=>cs.map(c=>({
+    max:c.dataset.maxCount,n:JSON.parse(c.dataset.histogram).reduce((a,b)=>a+b),
+    expected:JSON.parse(c.dataset.nullHistogram).reduce((a,b)=>a+b)
+   })));
+   assert.equal(new Set(distributions.map(d=>d.max)).size,1);
+   assert.deepEqual(distributions.map(d=>d.n),[2,1,1]);
+   assert(distributions.every(d=>Math.abs(d.n-d.expected)<1e-8));
+   const comparisonTable=page.locator('#evolution-test .evolution-normalization-comparison');
+   assert(await comparisonTable.isVisible());
+   const insrRow=comparisonTable.locator('tbody tr').filter({hasText:'INSR'});
+   assert.deepEqual(await insrRow.locator('td').allTextContents(),['INSR','1.000','—','—','—']);
+   await comparisonTable.getByRole('textbox',{name:'Find gene in normalization comparison'}).fill('GLP1R');
+   assert.equal(await comparisonTable.locator('tbody tr').count(),1);
+   await page.locator('#evolution-test #cross-cutoff').fill('1');
+   const comparisonDownload=page.waitForEvent('download');
+   await comparisonTable.getByText('Download comparison CSV').click();
+   const exportedComparison=fs.readFileSync(await (await comparisonDownload).path(),'utf8').split('\n');
+   assert.equal(exportedComparison.length,3);
+   assert(exportedComparison.some(line=>line.startsWith('"INSR","1","","","",')));
    await page.evaluate(()=>document.querySelector('#evolution-test').remove());await page.unroute(annotationRoute);
    // The pathway library is a locally bundled, losslessly compressed Reactome snapshot.
    assert.equal(await page.evaluate(async()=>{const r=await fetch('pathways/Reactome-v99.gmt.gz');return VPVizPathways.parseGMT(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text()).length}),2888);
