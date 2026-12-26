@@ -323,6 +323,11 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    assert.deepEqual(comparison.rows.map(r=>r.id),await page.evaluate(()=>sampleComparisonOrder.filter(id=>activeDatasets.has(id))));
    assert(await page.locator('.evolution-discovery').isVisible());
    assert.equal(await page.locator('#cross-population').inputValue(),'whole');
+   assert.equal(await page.locator('#cross-xAxis').inputValue(),'brainMass');
+   assert.equal(await page.locator('#cross-trend').inputValue(),'species');
+   await page.locator('#cross-xAxis').selectOption('rank');
+   assert.equal(await page.locator('#cross-xAxis').inputValue(),'rank');
+   await page.locator('#cross-xAxis').selectOption('brainMass');
    assert.deepEqual(await page.locator('#cross-scope optgroup option').evaluateAll(es=>es.map(e=>[e.textContent,e.value])),await page.locator('#panel option').evaluateAll(es=>es.filter(e=>e.value).map(e=>[e.textContent,'preset:'+e.value])));
    assert(await page.locator('#evolution-run').isDisabled());
    assert(await page.evaluate(()=>sampleComparisonOrder.every(id=>!!sampleComparisonColors[id])&&new Set(Object.values(sampleComparisonColors)).size===sampleComparisonOrder.length));
@@ -357,15 +362,18 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    assert.deepEqual(normalizationCheck.keys,['a','b']);assert.deepEqual(normalizationCheck.factors,[15,15,30,60]);assert.equal(normalizationCheck.raw,2);assert.equal(normalizationCheck.adjusted,0);assert(Math.abs(normalizationCheck.rare-5/6)<1e-12);assert.equal(normalizationCheck.zero,0);assert.equal(normalizationCheck.full,1);
    assert.equal(await page.locator('#cross-normalization').inputValue(),'background');
    assert.equal(await page.locator('#cross-plotNormalization').inputValue(),'observed');
+    assert(await page.locator('#plotControlsDock #cross-plotNormalization').isVisible());
+    assert(await page.locator('#crossPlotCompareLabel').isHidden());
+    const insulinPanel=await page.locator('#panel option',{hasText:'Insulin signaling'}).getAttribute('value');
+    assert(insulinPanel.split(',').includes('Insr')&&insulinPanel.split(',').includes('Irs2')&&insulinPanel.split(',').includes('Akt2')&&insulinPanel.split(',').includes('Foxo1'));
+    assert.equal(await page.locator('#discovery-scope option',{hasText:'Insulin signaling'}).getAttribute('value'),'preset:'+insulinPanel);
+    assert.equal(await page.locator('#cross-scope option',{hasText:'Insulin signaling'}).getAttribute('value'),'preset:'+insulinPanel);
    const depthCounts=await page.evaluate(()=>{
     const E=VPVizEvolution,s={source:{totals:[1000,10000,40]},selected:[0,1,2]},panel=[10,10,2];
     return {retained:E.depthSelection(s,5,panel).selected,counts:[E.countFromNormalized(Math.log1p(3*10000/1000),1000),E.countFromNormalized(Math.log1p(3*10000/10000),10000)],matched:[E.rarefiedDetection(3,panel[0],5),E.rarefiedDetection(3,panel[1],5)]};
    });
    assert.deepEqual(depthCounts.retained,[0,1]);assert.deepEqual(depthCounts.counts,[3,3]);assert.equal(depthCounts.matched[0],depthCounts.matched[1]);
    assert.deepEqual(await page.locator('#cross-normalization option').evaluateAll(es=>es.map(e=>e.value)),['background','percentile','observed','depth','panelDepth']);
-   const insulinPanel=await page.locator('#cross-scope option').filter({hasText:'Insulin signaling'}).getAttribute('value');
-   assert(insulinPanel.includes('Insr,Glp1r,Igf1r,Irs1'));assert(insulinPanel.includes('Akt1,Akt2,Akt3'));
-
    assert.deepEqual(comparison.rows.map(r=>r.id),['mouse']);
    assert(await page.locator('#umapGeneControls #gene').isVisible());
    assert(await page.locator('#umapGeneControls #panel').isVisible());
@@ -376,10 +384,12 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    await page.locator('canvas[data-sample-comparison]').waitFor({state:'visible',timeout:60000});
    assert(await page.locator('#geneWarning').isHidden());
    await page.locator('#cross-plotNormalization').selectOption('depth');
+    assert(await page.locator('#cross-plotDepth').isVisible());assert(await page.locator('#cross-plotPanelDepth').isHidden());assert(await page.locator('#crossPlotCompare').isVisible());
    await page.waitForFunction(()=>document.querySelector('.cross-panel-gene h3')?.textContent.includes('Transcriptome depth-matched')&&document.querySelectorAll('.cross-panel-gene canvas').length===2,{},{timeout:60000});
    const depthRows=await page.locator('.cross-panel-gene canvas').first().evaluate(c=>JSON.parse(c.dataset.sampleComparison));
    assert(depthRows[0].samples.length>0);assert(depthRows[0].samples.every(x=>x>=0&&x<=100));
    await page.locator('#cross-plotNormalization').selectOption('observed');
+    assert(await page.locator('#cross-plotDepth').isHidden());assert(await page.locator('#crossPlotCompare').isHidden());
    await page.waitForFunction(()=>document.querySelector('.sample-right-panel h3')?.textContent==='Drd2 · Across species');
    await page.locator('#panel').selectOption({label:'Dopamine receptors'});
    const panelGenes=await page.locator('#panel').inputValue();
@@ -418,6 +428,12 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    await page.getByRole('button',{name:'Cross-species',exact:true}).click();
    await page.waitForFunction(()=>document.querySelector('canvas[data-sample-comparison]'));
    // Exercise the real histogram/results UI with deterministic synthetic data.
+   const annotationRequests=[];
+   const annotationRoute=/^https:\/\/mygene\.info\/v3\/query\?/;
+   await page.route(annotationRoute,async route=>{
+    const symbol=new URL(route.request().url()).searchParams.get('q').slice(7);annotationRequests.push(symbol);
+    await route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({hits:[{symbol:'WRONG',name:'Wrong gene'},{symbol,name:symbol+' function',summary:'Synthetic human reference summary for '+symbol,entrezgene:123}]})});
+   });
    await page.evaluate(()=>{
     const fake=document.createElement('div');fake.id='evolution-test';document.querySelector('#output').append(fake);
     const increasing=[{id:'mouse',species:'mouse',value:10},{id:'ottenheimer_rat',species:'rat',value:10},{id:'hmba_marmoset_xenium',species:'marmoset',value:20},{id:'human',species:'human',value:40}];
@@ -426,7 +442,18 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    });
    assert.equal(await page.locator('#evolution-test tbody tr').count(),1);
    assert.equal(await page.locator('#evolution-test tbody tr button').innerText(),'UP');
+   const annotation=page.locator('#evolution-test .evolution-gene-detail h3 + .evolution-gene-annotation');
+   await annotation.getByText(/UP function.*Synthetic human reference summary for UP/).waitFor();
+   assert.equal(await annotation.getByRole('link',{name:'NCBI Gene'}).getAttribute('href'),'https://www.ncbi.nlm.nih.gov/gene/123');
+   assert.deepEqual(annotationRequests,['UP']);
    assert.deepEqual(await page.locator('#evolution-test canvas[data-histogram]').evaluate(c=>JSON.parse(c.dataset.histogram).reduce((a,b)=>a+b,0)),2);
+   const nullTotal=await page.locator('#evolution-test canvas[data-null-histogram]').evaluate(c=>JSON.parse(c.dataset.nullHistogram).reduce((a,b)=>a+b,0));
+   assert(Math.abs(nullTotal-2)<1e-9);
+   assert.equal(await page.locator('#evolution-test canvas[data-points]').getAttribute('data-point-level'),'datasets');
+   await page.locator('#evolution-test #cross-pointLevel').selectOption('species');
+   assert.equal(await page.locator('#evolution-test canvas[data-points]').getAttribute('data-point-level'),'species');
+   assert.equal(await page.locator('#evolution-test canvas[data-points]').getAttribute('data-detail-points'),'[]');
+   await annotation.getByText(/UP function/).waitFor();assert.deepEqual(annotationRequests,['UP']);
    await page.locator('#evolution-test #cross-direction').selectOption('both');
    assert.equal(await page.locator('#evolution-test tbody tr').count(),2);
    assert.deepEqual(await page.locator('#evolution-test #cross-top option').evaluateAll(es=>es.map(e=>e.value)),['10','20','30','50','100']);
@@ -435,6 +462,8 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
    assert.equal(await page.locator('#evolution-test tbody tr').count(),2);
    await page.locator('#evolution-test tbody tr button',{hasText:'DOWN'}).click();
    assert.match(await page.locator('#evolution-test .evolution-gene-detail h3').innerText(),/DOWN/);
+   await annotation.getByText(/DOWN function.*Synthetic human reference summary for DOWN/).waitFor();assert.deepEqual(annotationRequests,['UP','DOWN']);
+   assert((await page.locator('#cross-scope option',{hasText:'Insulin comparison'}).getAttribute('value')).endsWith(',Irs4,Glp1r'));
    // The comparison survives a gene losing its trend under normalization.
    await page.evaluate(()=>{
     const raw=[{id:'mouse',species:'mouse',value:10},{id:'ottenheimer_rat',species:'rat',value:10},{id:'hmba_marmoset_xenium',species:'marmoset',value:20},{id:'human',species:'human',value:40}];
@@ -442,14 +471,43 @@ const dataRoot=(process.env.VPVIZ_TEST_DATA||'site/data').replace(/\/$/,'')+'/';
     e.showResults(document.querySelector('#evolution-test'),percentile,'detection',{cutoff:'0.7',direction:'positive'}, {normalization:'percentile',observed,background,backgroundCount:500,comparison:{observed,background,percentile,keys:['insr','glp1r'],referenceCount:500}});
    });
    assert.equal(await page.locator('#evolution-test canvas[data-histogram]').count(),3);
+   const distributions=await page.locator('#evolution-test canvas[data-histogram]').evaluateAll(cs=>cs.map(c=>({
+    max:c.dataset.maxCount,n:JSON.parse(c.dataset.histogram).reduce((a,b)=>a+b),
+    expected:JSON.parse(c.dataset.nullHistogram).reduce((a,b)=>a+b)
+   })));
+   assert.equal(new Set(distributions.map(d=>d.max)).size,1);
+   assert.deepEqual(distributions.map(d=>d.n),[2,1,1]);
+   assert(distributions.every(d=>Math.abs(d.n-d.expected)<1e-8));
    const comparisonTable=page.locator('#evolution-test .evolution-normalization-comparison');
    assert(await comparisonTable.isVisible());
    const insrRow=comparisonTable.locator('tbody tr').filter({hasText:'INSR'});
    assert.deepEqual(await insrRow.locator('td').allTextContents(),['INSR','1.000','—','—','—']);
    await comparisonTable.getByRole('textbox',{name:'Find gene in normalization comparison'}).fill('GLP1R');
    assert.equal(await comparisonTable.locator('tbody tr').count(),1);
-   await page.evaluate(()=>document.querySelector('#evolution-test').remove());
-   const shareDiscovery=await page.evaluate(()=>new URL(buildShareURL()).hash);assert.equal(new URLSearchParams(shareDiscovery.slice(1)).get('cross-scope'),'genome');
+   await page.locator('#evolution-test #cross-cutoff').fill('1');
+   const comparisonDownload=page.waitForEvent('download');
+   await comparisonTable.getByText('Download comparison CSV').click();
+   const exportedComparison=fs.readFileSync(await (await comparisonDownload).path(),'utf8').split('\n');
+   assert.equal(exportedComparison.length,3);
+   assert(exportedComparison.some(line=>line.startsWith('"INSR","1","","","",')));
+   await page.evaluate(()=>document.querySelector('#evolution-test').remove());await page.unroute(annotationRoute);
+   // The pathway library is a locally bundled, losslessly compressed Reactome snapshot.
+   assert.equal(await page.evaluate(async()=>{const r=await fetch('pathways/Reactome-v99.gmt.gz');return VPVizPathways.parseGMT(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text()).length}),2888);
+   await page.evaluate(()=>{
+    const fake=document.createElement('div');fake.id='pathway-test';document.querySelector('#output').append(fake);
+    const rows=Array.from({length:30},(_,i)=>{const species=['mouse','rat','macaque','human'],values=species.map((sp,j)=>({id:sp,species:sp,value:(i<15?j:3-j)+Math.sin(i+j)*.2}));return {gene:'G'+i,...VPVizEvolution.combine(values,4,'brainMass')}});
+    const make=(name,id,genes)=>({name,id,genes,source:'Reactome v99'});
+    VPVizPathways.render(fake,rows,rows,[],r=>fake.dataset.chosen=r.gene,{species:['mouse','rat','macaque','human'],sourceSets:[make('Up pathway','R-HSA-1',rows.slice(0,15).map(r=>r.gene)),make('Down pathway','R-HSA-2',rows.slice(15).map(r=>r.gene))]});
+   });
+   await page.locator('#pathway-test [data-pathway="R-HSA-1"] button').waitFor();
+   await page.locator('#pathway-test #pathway-direction').selectOption('up');
+   assert.equal(await page.locator('#pathway-test [data-pathway]').count(),1);
+   await page.locator('#pathway-test [data-pathway="R-HSA-1"] button').click();
+   assert.match(await page.locator('#pathway-test .evolution-pathway-detail').innerText(),/15 genes measured in every displayed species/);
+   const driver=page.locator('#pathway-test .evolution-pathway-detail button').first();const driverGene=await driver.innerText();await driver.click();assert.equal(await page.locator('#pathway-test').getAttribute('data-chosen'),driverGene);
+   await page.locator('#pathway-test #pathway-search').fill('no such pathway');assert.equal(await page.locator('#pathway-test [data-pathway]').count(),0);
+   await page.evaluate(()=>document.querySelector('#pathway-test').remove());
+   const shareDiscovery=await page.evaluate(()=>new URL(buildShareURL()).hash);assert.equal(new URLSearchParams(shareDiscovery.slice(1)).get('cross-scope'),'genome');assert.equal(new URLSearchParams(shareDiscovery.slice(1)).get('cross-xAxis'),'brainMass');
    // Deselect the extra tile and verify the plot and discovery both revert to one dataset.
    await page.locator('button[data-species="macaque"]').click({modifiers:['Control']});
    await page.waitForFunction(()=>{const c=document.querySelector('canvas[data-sample-comparison]');return c&&JSON.parse(c.dataset.sampleComparison).map(r=>r.id).join(',')==='mouse'}, {}, {timeout:60000});

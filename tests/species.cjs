@@ -274,14 +274,19 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
     await comp.setViewportSize({width:1600,height:480});
     const scrollLayout=await comp.evaluate(()=>{
       const header=document.querySelector('body>header'),tabs=document.querySelector('#tabs'),controls=document.querySelector('#crossModeControls'),sidebar=document.querySelector('.layout>aside'),output=document.querySelector('#output');
-      const positions=()=>[header,tabs,controls].map(el=>el.getBoundingClientRect().top);
+      const dock=document.querySelector('#plotControlsDock'),marker=document.querySelector('#panel'),norm=document.querySelector('#cross-plotNormalization');
+      const positions=()=>[header,tabs,controls,marker,norm].map(el=>el.getBoundingClientRect().top);
+      const center=el=>{const r=el.getBoundingClientRect();return r.top+r.height/2};
+      const oneRow=Math.abs(center(controls)-center(marker))<2&&Math.abs(center(marker)-center(norm))<2;
+      const outsideOutput=dock.contains(norm)&&dock.contains(marker)&&!output.contains(norm);
       sidebar.scrollTop=0;output.scrollTop=0;
       const initial=positions();
       output.scrollTop=output.scrollHeight;
       const afterMain=positions(),mainScroll=output.scrollTop,sideBefore=sidebar.scrollTop;
       sidebar.scrollTop=sidebar.scrollHeight;
-      return {initial,afterMain,afterSide:positions(),mainScroll,sideScroll:sidebar.scrollTop,sideBefore,mainAfter:output.scrollTop,docHeight:document.scrollingElement.scrollHeight,viewHeight:innerHeight};
+      return {initial,afterMain,afterSide:positions(),mainScroll,sideScroll:sidebar.scrollTop,sideBefore,mainAfter:output.scrollTop,docHeight:document.scrollingElement.scrollHeight,viewHeight:innerHeight,oneRow,outsideOutput};
     });
+    assert(scrollLayout.oneRow&&scrollLayout.outsideOutput,'Cross-species mode, marker and normalization should share the fixed desktop toolbar');
     assert.deepEqual(scrollLayout.initial,scrollLayout.afterMain);
     assert.deepEqual(scrollLayout.initial,scrollLayout.afterSide);
     assert(scrollLayout.mainScroll>0,'Analysis results must scroll');
@@ -314,7 +319,16 @@ const expected={mouse:38130,macaque:49542,baboon:57724};
     await macaque.tap();assert.deepEqual(await active(),['baboon']);
     await baboon.tap();assert.deepEqual(await active(),['baboon'],'At least one dataset stays selected');
     await touch.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('baboon · 57,724 nuclei'),{},{timeout:60000});
-    console.log(engine.name()+': touch dataset toggles passed');
+    await touch.getByRole('button',{name:'Cross-species',exact:true}).click();
+    await touch.locator('#panel').selectOption({label:'Dopamine receptors'});
+    await touch.waitForFunction(()=>document.querySelectorAll('.cross-panel-gene canvas').length===5,{},{timeout:60000});
+    const mobileDock=await touch.evaluate(()=>{
+     const dock=document.querySelector('#plotControlsDock'),r=dock.getBoundingClientRect();
+     window.scrollTo(0,window.scrollY+r.top+100);
+     return {top:dock.getBoundingClientRect().top,overflow:dock.scrollWidth>dock.clientWidth+1,sticky:getComputedStyle(dock).position==='sticky',scroll:window.scrollY};
+    });
+    assert(mobileDock.sticky&&!mobileDock.overflow&&mobileDock.scroll>0&&Math.abs(mobileDock.top)<2,'Narrow cross-species toolbar must fit and stay visible during page scrolling');
+    console.log(engine.name()+': touch dataset toggles and sticky cross-species toolbar passed');
    }finally{await touch.close()}
   }finally{await browser.close()}
  }
